@@ -90,4 +90,9 @@ assert.equal(p.pq128_demonstrated,false);
 console.log('AEGIS_P3_FRI_MEMORY_PATCHED_SHA512_PROFILE='+JSON.stringify(p));
 JS
 echo "AEGIS_P3_FRI_MEMORY_PATCHED_SHA512_VERIFIED $profile"
+baseline="$root/work/sha512-one-highmem-profile.json"
+if [[ -s "$baseline" ]]; then
+  node aegis-flow/experiments/pq128/v4/p3-fri-memory-comparison.mjs \
+    "$baseline" "$profile" "$root/work/sha512-pcs-fri-memory-delta.json"
+fi
 echo 'Not a six-SHA512 proof, quantum soundness proof, or ZK certificate.'

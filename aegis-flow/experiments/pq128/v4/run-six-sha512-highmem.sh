@@ -5,6 +5,7 @@
 # --prove: opt-in expensive private-fixture proof, requires adequate RAM.
 # No mainnet activation, proof-of-knowledge, ZK or QROM certification.
 set -euo pipefail
+umask 077
 
 mode="${1:---preflight}"
 if [[ "$mode" != "--preflight" && "$mode" != "--prove" ]]; then
@@ -29,6 +30,7 @@ gate=aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs
 
 echo 'AEGIS_SIX_SHA512_PUBLIC_GEOMETRY:'
 node "$sizing"
+echo 'AEGIS_SIX_SHA512_NATIVE_E8_WARNING: This run uses extension-8, 320 FRI queries, 8 hiding codewords; NOT experimental BabyBear16, NOT PQ128'
 echo 'AEGIS_SIX_SHA512_MEMORY_SCREEN:'
 if [[ "$mode" == "--preflight" ]]; then
   node "$gate"
@@ -53,10 +55,14 @@ binary="$root/aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-pl
 mkdir -p "$root/work"
 profile="$root/work/six-sha512-financial-profile.json"
 retained="$root/work/six-sha512-synthetic-proof"
-if [[ -e "$retained" ]]; then
-  echo "AEGIS_SIX_SHA512_EVIDENCE_DIR_EXISTS: $retained" >&2
+offline_verdict="$root/work/six-sha512-offline-verification.json"
+evidence_manifest="$root/work/six-sha512-evidence-manifest.json"
+if [[ -e "$retained" || -e "$profile" || -e "$offline_verdict" || -e "$evidence_manifest" ]]; then
+  echo "AEGIS_SIX_SHA512_EXISTING_EVIDENCE_REFUSE_OVERWRITE: $root/work" >&2
   exit 78
 fi
+git rev-parse HEAD > "$root/work/six-sha512-source-commit.txt"
+chmod 600 "$root/work/six-sha512-source-commit.txt"
 echo 'AEGIS_SIX_SHA512_EXPERIMENTAL_PROVING_STARTED'
 echo 'Research uses SYNTHETIC notes only. Do not substitute real wallet secrets.'
 cargo generate-lockfile --manifest-path "$manifest"
@@ -91,6 +97,72 @@ assert.equal(data.qrom_soundness_proved,false);
 assert.equal(data.pq128_demonstrated,false);
 assert.equal(data.production_ready,false);
 JS
+# Independently recompile and verify a retained public receipt after the
+# original test process has terminated. The verifying facade reconstructs
+# the full circuit from the public financial statement, not from the proof.
+node --input-type=module - "$profile" "$retained" "$binary" "$offline_verdict" <<'JS'
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {verifyRetainedSixSha512} from './aegis-flow/experiments/pq128/v4/verify-retained-six-sha512.mjs';
+const [profileFile,retainedDir,binaryPath,output]=process.argv.slice(2);
+const profile=JSON.parse(readFileSync(profileFile,'utf8'));
+const result=verifyRetainedSixSha512({
+  retainedDir,binaryPath,
+  expectedStatementDigest512:profile.statement_digest512,
+  expectedBinarySha512:profile.prover_binary_sha512,
+});
+assert.equal(result.valid,true,'independent retained financial verifier rejected');
+assert.equal(result.financial_relation_proved,true);
+assert.equal(result.hash_calls,6);
+assert.equal(result.pq128_demonstrated,false);
+assert.equal(result.production_ready,false);
+writeFileSync(output,JSON.stringify(result,null,2)+'\n',{mode:0o600,flag:'wx'});
+JS
+
+# Evidence manifest hashes only the public/synthetic receipt, not the
+# raw private witness. Proof confidentiality must NOT be assumed until
+# a separate full zero-knowledge theorem and implementation audit exist.
+node --input-type=module - "$profile" "$retained" "$binary" "$offline_verdict" "$evidence_manifest" <<'JS'
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+const [profilePath,retained,binary,verdictPath,out]=process.argv.slice(2);
+const profile=JSON.parse(readFileSync(profilePath,'utf8'));
+const verified=JSON.parse(readFileSync(verdictPath,'utf8'));
+assert.equal(verified.valid,true);
+assert.equal(profile.hash_calls,6);
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+const files=[
+  ['financial_profile.json',profilePath],
+  ['public_program.bin',join(retained,'trusted-public-program.bin')],
+  ['public_statement.json',join(retained,'public-statement.json')],
+  ['stark_proof.json',join(retained,'financial-proof.json')],
+  ['independent_verification.json',verdictPath],
+  ['native_binary',binary],
+  ['git_commit', 'work/six-sha512-source-commit.txt'],
+];
+const evidence={
+  schema:'AEGIS_SIX_SHA512_FULL_PROOF_EVIDENCE_V1',
+  source_commit:readFileSync(files[6][1],'utf8').trim(),
+  hashes:files.map(([label,p])=>({label,sha256:sha256(readFileSync(p))})),
+  six_sha512_same_native_stark_proof:true,
+  independently_recompiled_financial_verifier_accepted:true,
+  no_private_witness_retained:true,
+  full_financial_relation_proved:true,
+  proof_uses_native_extension_degree:8,
+  BabyBear16_integrated_into_this_proof:false,
+  soundness_128_bits_proved:false,
+  round_by_round_knowledge_soundness_proved:false,
+  full_zero_knowledge_proved:false,
+  qrom_128_bits_proved:false,
+  pq128_demonstrated:false,
+  commercial_release_allowed:false,
+};
+writeFileSync(out,JSON.stringify(evidence,null,2)+'\n',{mode:0o600,flag:'wx'});
+JS
 echo "AEGIS_SIX_SHA512_FINANCIAL_EXPERIMENT_VERIFIED profile=$profile"
-echo "Synthetic proof, public program and statement retained LOCALLY at $retained"
-echo 'RESEARCH ONLY: No proof of PQ128, QROM, knowledge soundness or zero knowledge.'
+echo "AEGIS_SIX_SHA512_FINANCIAL_RECEIPT_INDEPENDENTLY_VERIFIED=$offline_verdict"
+echo "AEGIS_SIX_SHA512_EVIDENCE_MANIFEST=$evidence_manifest"
+echo "Synthetic proof and public program retained LOCALLY at $retained"
+echo 'RESEARCH ONLY: not PQ128, QROM, knowledge soundness or zero knowledge.'

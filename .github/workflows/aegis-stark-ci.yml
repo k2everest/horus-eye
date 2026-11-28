@@ -25,6 +25,11 @@ jobs:
           bash -n aegis-flow/experiments/pq128/v4/run-one-sha512-highmem.sh
           bash -n aegis-flow/experiments/pq128/v4/run-six-sha512-highmem.sh
           bash -n aegis-flow/experiments/pq128/v4/benchmark-sha512-memory.sh
+          node --check aegis-flow/experiments/pq128/v4/run-financial-prefix-pilot.mjs
+      - name: Test honest financial-prefix capacity and two-term quantum-query budget
+        run: |
+          node --test aegis-flow/experiments/pq128/v4/financial-prefix-capacity.test.mjs aegis-flow/experiments/pq128/qrom-research/qrom-global-budget.test.mjs
+          node aegis-flow/experiments/pq128/qrom-research/qrom-global-budget.mjs > pq128-global-qrom-budget.json
       - name: Export measured six-SHA512 capacity screen without publishing private witness
         run: |
           node aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs > pq128-six-sha512-memory-screen.json
@@ -118,6 +123,7 @@ jobs:
             pq128-v5-field-comparison.json
             pq128-v5-release-blocked.json
             pq128-six-sha512-memory-screen.json
+            pq128-global-qrom-budget.json
           retention-days: 3
           if-no-files-found: error
 

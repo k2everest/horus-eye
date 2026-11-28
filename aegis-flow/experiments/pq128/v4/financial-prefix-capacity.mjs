@@ -7,7 +7,6 @@ import {createHash} from 'node:crypto';
 const V1=Buffer.from('AEGIS_V4_BOOLEAN_PROGRAM_V1\0','ascii');
 const V2=Buffer.from('AEGIS_V4_BOOLEAN_PROGRAM_V2\0','ascii');
 const GATE_BYTES=13;
-const U32_MAX=0xffffffff;
 const sha512=b=>createHash('sha512').update(b).digest('hex');
 const roundPow2=x=>2**Math.ceil(Math.log2(x));
 
@@ -25,7 +24,8 @@ export function sliceFinancialProgramForResourceStudy(fullProgram,fullWitness,nu
      !Number.isSafeInteger(numGates)||numGates<1||numGates>=gateCount)
     throw new TypeError('BOUNDED_FINANCIAL_PREFIX_REQUIRED');
   const sourceStart=V2.length+8+64;
-  let maxWire=1;
+  let maxWire=1,producedCount=0;
+  const produced=new Uint8Array(wireCount);
   for(let i=0;i<numGates;i++){
     const offset=sourceStart+i*GATE_BYTES;
     const op=fullProgram[offset];
@@ -33,8 +33,10 @@ export function sliceFinancialProgramForResourceStudy(fullProgram,fullWitness,nu
     const b=fullProgram.readUInt32BE(offset+5);
     const z=fullProgram.readUInt32BE(offset+9);
     if(op<1||op>4||a>=wireCount||b>=wireCount||z>=wireCount||
-       (op===4&&z!==0)||(op===3&&b!==0))
+       (op===4&&z!==0)||(op===3&&b!==0)||
+       (op!==4&&(z<2||produced[z]!==0)))
       throw new Error('CORRUPT_SOURCE_GATE');
+    if(op!==4){produced[z]=1;producedCount++;}
     const va=fullWitness[a],vb=fullWitness[b],vz=fullWitness[z];
     if(va>1||vb>1||vz>1)throw new Error('NON_BOOLEAN_SYNTHETIC_WITNESS');
     const correct=op===1?va*vb===vz:op===2?(va^vb)===vz:
@@ -50,14 +52,21 @@ export function sliceFinancialProgramForResourceStudy(fullProgram,fullWitness,nu
   fullProgram.copy(prefixProgram,V1.length+8,
     sourceStart,sourceStart+numGates*GATE_BYTES);
   const witness=Uint8Array.from(fullWitness.subarray(0,prefixWireCount));
-  const rows=roundPow2(Math.max(4096,numGates,prefixWireCount));
+  // Match PublicProgram::from_gates_bound EXACTLY. Every non-EQ output
+  // replaces one input-only wire slot, while EQ consumes a gate row
+  // without creating an output, so (gates + input wires) may exceed
+  // max(gates,wire_count) and cross a power-of-two memory boundary.
+  const inputWires=prefixWireCount-producedCount;
+  const required=numGates+inputWires;
+  const rows=roundPow2(Math.max(4096,required,prefixWireCount));
   if(rows>2**23)throw new RangeError('PREFIX_EXCEEDS_BABYBEAR_DOMAIN');
   const publicSummary=Object.freeze({
     schema:'AEGIS_FINANCIAL_PREFIX_RESOURCE_STUDY_V1',
     full_financial_program_sha512:sha512(fullProgram),
     partial_boolean_program_sha512:sha512(prefixProgram),
     full_gate_count:gateCount,partial_gate_count:numGates,
-    partial_wire_count:prefixWireCount,trace_rows:rows,
+    partial_wire_count:prefixWireCount,partial_input_wire_count:inputWires,
+    source_rows_required:required,trace_rows:rows,
     private_witness_included_in_public_summary:false,
     prefix_is_valid_financial_program:false,
     financial_six_sha512_proved:false,

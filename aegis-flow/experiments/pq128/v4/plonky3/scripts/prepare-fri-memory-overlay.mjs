@@ -1,7 +1,7 @@
 // Research-only structural patch applied to the exact installed p3-fri 0.8.0.
 // Never edit Cargo registry or default proof/release dependencies.
 // Fail closed on unrecognized upstream code. Run AFTER cargo fetch.
-import {cpSync,existsSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {cpSync,existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {createHash} from 'node:crypto';
@@ -90,6 +90,7 @@ const twoAdic=replaceBounded(originalTwoAdic,
   invReplacement,'pcs-batch-inverse',inverseFunction);
 if(originalHiding===hiding||originalTwoAdic===twoAdic)
   throw Error('PATCHED_SOURCE_UNCHANGED');
+mkdirSync(resolve(output,'..'),{recursive:true});
 cpSync(source,output,{recursive:true,force:false});
 writeFileSync(join(output,'src','hiding_pcs.rs'),hiding);
 writeFileSync(join(output,'src','two_adic_pcs.rs'),twoAdic);

@@ -93,6 +93,12 @@ test('one full FIPS SHA-512 compression under native Plonky3 LogUp proves its pu
         cpu_seconds:cpu!==null&&Number.isFinite(cpu)?cpu:null,
         wall_clock:metric('Elapsed (wall clock) time (h:mm:ss or m:ss)'),
         prover_timeout_ms:proverTimeoutMs,
+        // Research-only, explicit allocator/tunable provenance; the
+        // certificate is never inferred from a self-declared profile.
+        benchmark_allocator:process.env.AEGIS_SHA512_BENCH_ALLOCATOR??'unspecified',
+        benchmark_rayon_threads:process.env.RAYON_NUM_THREADS??null,
+        benchmark_malloc_arena_max:process.env.MALLOC_ARENA_MAX??null,
+        benchmark_jemalloc_config:process.env.MALLOC_CONF??null,
         native_exit_code:native.status,
         native_signal:native.signal,
         full_financial_relation_proved:false,

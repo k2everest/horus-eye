@@ -56,3 +56,22 @@ test('memory pilot cannot assert 64GiB sufficient above screen',()=>{
   assert.equal(large.financial_six_sha512_proved,false);
   assert.equal(large.model_is_not_peak_memory_upper_bound,true);
 });
+
+test('exact native row geometry accounts for EQ rows with no wire outputs',()=>{
+  const program=syntheticProgram();
+  program.writeUInt32BE(8192,magic.length);
+  const third=magic.length+8+64+13*2;
+  program[third]=4;
+  program.writeUInt32BE(1,third+1);
+  program.writeUInt32BE(1,third+5);
+  program.writeUInt32BE(0,third+9);
+  const witness=new Uint8Array(8192);
+  witness.set(Uint8Array.of(0,1,1,0,1,0,1));
+  const r=sliceFinancialProgramForResourceStudy(program,witness,3);
+  assert.equal(r.publicSummary.partial_gate_count,3);
+  assert.equal(r.publicSummary.partial_wire_count,6);
+  // The prefix only needs wires 0..5, and with two produced
+  // wires it requires 3 + (6-2) = 7 rows, padded to 4096.
+  assert.equal(r.publicSummary.source_rows_required,7);
+  assert.equal(r.publicSummary.trace_rows,4096);
+});

@@ -40,18 +40,16 @@ function patch(name,file,needle,replacement){
 }
 
 patch('p3-batch-stark','prover.rs',
-  `            // Compute low-degree extensions of each chunk for commitment.
-            let evals = chunk_domains.iter().zip(chunk_mats).map(|(d, m)| (*d, m));`,
-  `            // AEGIS memory-liveness experiment: the constraint quotient
-            // is fully evaluated, its base-field chunk matrices are owned
-            // by chunk_mats, and PCS quotient LDEs no longer read these
-            // intermediate evaluation-domain matrices. Release them *before*
-            // the large masking, FFT and Merkle allocations overlap.
+  `            // Flatten extension values to base field and split into degree-bounded chunks.`,
+  `            // AEGIS memory-liveness experiment: quotient_values has
+            // materialized an owned Vec of extension-field evaluations.
+            // Release all prior evaluation-domain matrices BEFORE the
+            // quotient Vec is flattened into base field, chunked, and
+            // expanded for the FRI/PCS commitment.
             drop(trace_on_quotient_domain);
             drop(permutation_on_quotient_domain);
             drop(preprocessed_on_quotient_domain);
-            // Compute low-degree extensions of each chunk for commitment.
-            let evals = chunk_domains.iter().zip(chunk_mats).map(|(d, m)| (*d, m));`);
+            // Flatten extension values to base field and split into degree-bounded chunks.`);
 
 patch('p3-fri','two_adic_pcs.rs',
   `        let fri_input = reduced_openings.into_iter().rev().flatten().collect_vec();

@@ -14,8 +14,22 @@ export const ONE_SHA512_MEASURED=Object.freeze({
   wall_clock_seconds:70.75,
   native_exit_code:0,
 });
-// 50% research headroom over a linearly scaled measured baseline. This
-// does not account rigorously for nonlinear prover allocations.
+// Measured on the SAME 64-GiB EC2 (2026-11-28): actual native proof
+// and independent verification for the first 765,658 financial gates.
+// This is a partial Boolean V1 circuit, not a financial transfer receipt.
+// Its 1,048,576 trace rows are a much closer capacity anchor than one SHA512.
+export const FINANCIAL_QUARTER_MEASURED=Object.freeze({
+  gates:765658,
+  rows:1048576,
+  peak_rss_kib:41923300,
+  wall_clock_seconds:143.97,
+  native_exit_code:0,
+  partial_native_proof_verified:true,
+  full_financial_relation_proved:false,
+});
+// 50% research headroom above whichever of two independent native RSS
+// scaling anchors projects MORE memory. This remains a heuristic, not a
+// rigorous upper bound: FRI/MMCS peak allocation can be nonlinear.
 const HEADROOM=1.5;
 const KIB_PER_GIB=1048576;
 
@@ -33,7 +47,10 @@ export function assessSixSha512Memory({
       throw new TypeError('CANONICAL_HOST_MEMORY_KIB_REQUIRED');
   const rowMultiplier=geometry.trace_rows/ONE_SHA512_MEASURED.rows;
   const linearProjectionKiB=Math.ceil(ONE_SHA512_MEASURED.peak_rss_kib*rowMultiplier);
-  const screeningThresholdKiB=Math.ceil(linearProjectionKiB*HEADROOM);
+  const quarterMultiplier=geometry.trace_rows/FINANCIAL_QUARTER_MEASURED.rows;
+  const quarterProjectionKiB=Math.ceil(FINANCIAL_QUARTER_MEASURED.peak_rss_kib*quarterMultiplier);
+  const largerEmpiricalProjectionKiB=Math.max(linearProjectionKiB,quarterProjectionKiB);
+  const screeningThresholdKiB=Math.ceil(largerEmpiricalProjectionKiB*HEADROOM);
   const effectiveAvailableKiB=availableMemoryKiB===null?null:
     effectiveLimitKiB===null?availableMemoryKiB:
       Math.min(availableMemoryKiB,effectiveLimitKiB);
@@ -47,6 +64,15 @@ export function assessSixSha512Memory({
     measured_one_sha512_program_sha512:ONE_SHA512_MEASURED.program_sha512,
     trace_row_ratio:rowMultiplier,
     projected_linear_kib:linearProjectionKiB,
+    measured_financial_quarter_rows:FINANCIAL_QUARTER_MEASURED.rows,
+    measured_financial_quarter_peak_rss_kib:FINANCIAL_QUARTER_MEASURED.peak_rss_kib,
+    measured_financial_quarter_gates:FINANCIAL_QUARTER_MEASURED.gates,
+    measured_financial_quarter_native_verified:true,
+    financial_quarter_row_ratio:quarterMultiplier,
+    projected_financial_quarter_linear_kib:quarterProjectionKiB,
+    conservative_projection_kib:largerEmpiricalProjectionKiB,
+    conservative_projection_source:quarterProjectionKiB>=linearProjectionKiB?
+      'verified_financial_25_percent':'verified_single_sha512',
     engineering_headroom_factor:HEADROOM,
     screening_threshold_kib:screeningThresholdKiB,
     screening_threshold_gib:Math.ceil(screeningThresholdKiB/KIB_PER_GIB),

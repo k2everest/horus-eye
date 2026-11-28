@@ -69,3 +69,48 @@ denominator-cache reuse and avoiding simultaneous LDE copies), with
 the exact same security parameters. No reduction of the 239-GiB
 financial proof memory screen is permitted without completed measured
 financial proving or a defensible reviewed capacity model.
+
+
+## Phase 2 — actual isolated PCS/FRI structural refactor
+
+The first four-mode benchmark (EC2 64 GiB) showed no material
+allocation improvement: native one-SHA512 peak stayed near 20 GiB.
+So merely changing glibc/jemalloc/Rayon cannot qualify full six-SHA512.
+
+A new experimental runner patches the **installed crates.io p3-fri
+0.8.0** into an isolated working directory, never touching the original
+Cargo registry or the application's default dependencies:
+
+- In HidingFriPcs::commit, commit/expand each hidden matrix as it is
+  randomized, instead of accumulating every randomized matrix in a
+  temporary Vec before passing the batch to the inner PCS.
+- In HidingFriPcs::commit_preprocessing, use the same lazy streaming
+  approach for deterministic public zero-padding.
+- In TwoAdicFriPcs::open / compute_inverse_denominators, avoid
+  materializing the complete denominator-input Vec alongside the
+  inverse-output Vec. Montgomery prefix/suffix batch inversion is
+  preserved with 1,024-element parallel chunks.
+
+These changes preserve the function order for each matrix, the RNG,
+the committed polynomial values, and the algebraic inverse identities.
+This is a **source-level hypothesis**, not established semantic or
+transcript equivalence until the patched Plonky3 prover and verifier pass.
+
+Preparation requires Cargo to fetch the pinned crate. Then use:
+
+    bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh --smoke
+
+This independently compiles the patched dependency and exercises native
+WiredAir/LogUp proof, verification and adversarial tests. An isolated CI
+job runs this smoke test. It must be green before requesting the
+high-memory experiment. On the 64-GiB EC2, to include a full one-SHA512
+memory benchmark in a fresh work directory, use **directly**, not after
+--smoke in the same work directory:
+
+    bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh --one-sha512
+
+The runner emits work/sha512-pcs-fri-memory-patched-profile.json and,
+when the baseline exists, work/sha512-pcs-fri-memory-delta.json.
+Both prove and independent verification are required. This experiment
+**does not bypass** the existing capacity filter for six SHA-512 and
+does not prove 128-bit quantum soundness, ZK or knowledge extraction.

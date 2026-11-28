@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {publicSixSha512Capacity} from './financial-capacity-preflight.mjs';
-import {ONE_SHA512_MEASURED,assessSixSha512Memory} from './financial-memory-gate.mjs';
+import {ONE_SHA512_MEASURED,FINANCIAL_QUARTER_MEASURED,assessSixSha512Memory} from './financial-memory-gate.mjs';
 
 test('complete six-SHA512 public circuit is screened against measured SHA512 RSS, not guessed free memory',()=>{
   const geometry=publicSixSha512Capacity();
@@ -20,6 +20,15 @@ test('complete six-SHA512 public circuit is screened against measured SHA512 RSS
   assert.equal(high.sufficient_host_memory_screen,true);
   assert.equal(small.projected_linear_kib,
     Math.ceil(20803644*geometry.trace_rows/524288));
+  assert.equal(FINANCIAL_QUARTER_MEASURED.peak_rss_kib,41923300);
+  assert.equal(FINANCIAL_QUARTER_MEASURED.native_exit_code,0);
+  assert.equal(FINANCIAL_QUARTER_MEASURED.partial_native_proof_verified,true);
+  assert.equal(small.financial_quarter_row_ratio,4);
+  assert.equal(small.projected_financial_quarter_linear_kib,167693200);
+  assert.equal(small.conservative_projection_kib,167693200);
+  assert.equal(small.conservative_projection_source,'verified_financial_25_percent');
+  assert.equal(small.screening_threshold_kib,251539800);
+  assert.equal(small.screening_threshold_gib,240);
   assert.ok(small.screening_threshold_kib>small.projected_linear_kib);
   assert.equal(small.projection_is_rigorous_upper_bound,false);
   for(const result of [small,high]){

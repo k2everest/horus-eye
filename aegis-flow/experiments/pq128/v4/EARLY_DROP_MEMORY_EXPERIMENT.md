@@ -20,8 +20,8 @@ and `p3-fri`. These are copied into an isolated working directory by
 `plonky3/scripts/prepare-early-drop-memory-overlays.mjs`.
 The normal Cargo dependencies are never changed.
 
-1. `p3-batch-stark/src/prover.rs`: after quotient evaluation and
-   splitting into owned chunks, explicitly drop
+1. `p3-batch-stark/src/prover.rs`: immediately after computing the
+   owned quotient evaluations, before flattening and splitting, explicitly drop
    `trace_on_quotient_domain`,
    `permutation_on_quotient_domain`, and
    `preprocessed_on_quotient_domain` **before**

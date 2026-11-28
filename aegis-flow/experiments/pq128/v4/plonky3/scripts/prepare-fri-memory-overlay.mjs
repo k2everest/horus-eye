@@ -24,13 +24,15 @@ if(!cargo.includes('name = "p3-fri"')||!cargo.includes('version = "0.8.0"'))
 const originalHiding=readFileSync(join(source,'src','hiding_pcs.rs'),'utf8');
 const originalTwoAdic=readFileSync(join(source,'src','two_adic_pcs.rs'),'utf8');
 
-function replaceBounded(src,from,to,replacement,label,scope=0){
+function replaceBounded(src,from,to,replacement,label,scope=0,consumeEnd=false){
   const start=src.indexOf(from,scope);
   if(start<0||src.indexOf(from,start+from.length)>=0)
     throw Error('PINNED_SOURCE_MISMATCH_START: '+label);
   const finish=src.indexOf(to,start+from.length);
   if(finish<0)throw Error('PINNED_SOURCE_MISMATCH_END: '+label);
-  return src.slice(0,start)+replacement+src.slice(finish);
+  // Hiding changes retain the following PCS commit statement. The FRI
+  // denominator expression must also consume the original closing '),'.
+  return src.slice(0,start)+replacement+src.slice(finish+(consumeEnd?to.length:0));
 }
 // Preflight hiding budget BEFORE consuming randomness, then stream each
 // randomized matrix to inner PCS instead of retaining all matrices.
@@ -90,7 +92,7 @@ const invReplacement=[
   '                },'].join('\n');
 const twoAdic=replaceBounded(originalTwoAdic,
   '                batch_multiplicative_inverse(', '                ),',
-  invReplacement,'pcs-batch-inverse',inverseFunction);
+  invReplacement,'pcs-batch-inverse',inverseFunction,true);
 if(originalHiding===hiding||originalTwoAdic===twoAdic)
   throw Error('PATCHED_SOURCE_UNCHANGED');
 mkdirSync(resolve(output,'..'),{recursive:true});

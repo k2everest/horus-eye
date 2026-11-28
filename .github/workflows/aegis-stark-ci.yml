@@ -20,10 +20,11 @@ jobs:
           node-version: '24'
       - name: Test experimental SHA-512 bindings and conditional standalone FRI arithmetic
         run: node --test aegis-flow/experiments/pq128/*.test.mjs aegis-flow/experiments/pq128/fri/*.test.mjs aegis-flow/experiments/pq128/financial/*.test.mjs aegis-flow/experiments/pq128/constraints/*.test.mjs aegis-flow/experiments/pq128/quantitative/*.test.mjs aegis-flow/experiments/pq128/v4/*.test.mjs aegis-flow/experiments/pq128/native/backend.test.mjs
-      - name: Check both high-memory SHA512 research scripts without proving on hosted CI
+      - name: Check isolated SHA512 proving and allocator benchmark scripts without expensive proving
         run: |
           bash -n aegis-flow/experiments/pq128/v4/run-one-sha512-highmem.sh
           bash -n aegis-flow/experiments/pq128/v4/run-six-sha512-highmem.sh
+          bash -n aegis-flow/experiments/pq128/v4/benchmark-sha512-memory.sh
       - name: Export measured six-SHA512 capacity screen without publishing private witness
         run: |
           node aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs > pq128-six-sha512-memory-screen.json

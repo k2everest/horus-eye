@@ -497,8 +497,16 @@ fn lab_phase(label:&str,start:std::time::Instant,rows:usize){
         .unwrap_or("unavailable");
     let rss=metric("VmRSS:");
     let hwm=metric("VmHWM:");
-    eprintln!("AEGIS_WIRED_PROVER_PHASE={} elapsed_ms={} rows={} {} {}",
-        label,start.elapsed().as_millis(),rows,rss,hwm);
+    // RssAnon is the closest portable Linux /proc/status observable for
+    // private heap-backed pages. RssFile isolates mapped page-cache memory,
+    // and VmSwap shows when the host starts paging. This instruments the
+    // ALLOCATION phases only; it changes no proof, field or transcript.
+    let anonymous=metric("RssAnon:");
+    let file=metric("RssFile:");
+    let swap=metric("VmSwap:");
+    let data=metric("VmData:");
+    eprintln!("AEGIS_WIRED_PROVER_PHASE={} elapsed_ms={} rows={} {} {} {} {} {} {}",
+        label,start.elapsed().as_millis(),rows,rss,hwm,anonymous,file,swap,data);
 }
 pub(crate) fn prove_wired(program_bytes:&[u8],assignment:&[u8],output:&Path)->Result<(),()>{
     let start=std::time::Instant::now();

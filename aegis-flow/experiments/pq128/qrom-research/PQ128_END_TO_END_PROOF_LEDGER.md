@@ -6,16 +6,16 @@ Updated: 2026-11-28. Branch: `audit/pq128-rbr-conservative-regimes`.
 ## 1. Exact statement and computational language
 
 For the single-input/single-output synthetic fixture with one anchored
-leaf, let (x) be the canonical public statement. It contains network
+leaf, let `x` be the canonical public statement. It contains network
 and asset identifiers, anchor root and leaf count, input/output note
-commitments, nullifier, fee and transaction binding. Let (P(x))
+commitments, nullifier, fee and transaction binding. Let `P(x)`
 be the trusted, deterministic, independently rebuilt Boolean program
 (`AEGIS_V4_BOOLEAN_PROGRAM_V2`) produced by
 `v4/single-transfer-circuit.mjs`.
 
 Define the *Boolean circuit language*
-(L_{P}={x:exists win{0,1}^{N(x)},,P(x)(w)=0}).
-The private witness (w) consists of bits of note values, ownership
+`L_P = { x | there exists w in {0,1}^N(x) with P(x)(w)=0 }`.
+The private witness `w` consists of bits of note values, ownership
 secret, randomness, nullifier preimages, and Merkle membership
 authentication. The program encodes six SHA-512 hashes and the
 applicable financial equations. The constructor also checks that
@@ -31,19 +31,19 @@ paths.
 
 ## 2. Classical fixed-oracle Boolean lemma: conditional only
 
-Let a *fixed* authenticated public program (P(x)) have one
+Let a *fixed* authenticated public program `P(x)` have one
 producing gate per noninput wire, one canonical lookup-table source
 per wire, and program-fixed multiplicities. The `WiredAir` enforces:
 each private `a,b` bit is Boolean; each gate's derived output z
 satisfies AND, XOR, NOT or EQ; the constant wires 0 and 1 are fixed;
 and the LogUp wire bus compares the multisets of reads
-((	ext{wire ID},	ext{bit})) with the canonical table entries,
+(wire ID, bit) with the canonical table entries,
 with correct fixed multiplicities.
 
 **Lemma, under exact multiset equality:** all wire references of a
 used wire carry its one canonical table bit; each gate's output
 agrees with its Boolean equation; therefore the recovered assignment
-satisfies (P(x)). The proof is elementary: table-entry uniqueness,
+satisfies `P(x)`. The proof is elementary: table-entry uniqueness,
 matching key multiplicities and gate equations imply all referenced
 bits are consistent; the fixed 0/1 pins initialize constants.
 The compiled six-SHA512 statement then follows provided the circuit
@@ -66,17 +66,17 @@ actual messages*:
 
 | State | Committed objects and transition | Missing quantum assertion |
 |---|---|---|
-| (S_0) | Trusted statement (x), public `P(x)`, deterministic program preprocessing commitment | Independent and immutable authentication of (x,P(x)) |
-| (S_1) | Salted main trace MMCS commitment; lookup challenge pair sampled after commitment | Online/collapsing binding of the trace oracle before challenges |
-| (S_2) | LogUp permutation commitment and terminal; challenge `alpha` | Consistent opening/extraction of main + permutation oracle and nonzero denominators |
-| (S_3) | Quotient LDE chunks and hiding/randomization commitments; out-of-domain challenge `zeta` | ALI/DEEP degree/proximity reduction with actual ZK mask degrees |
-| (S_4) | Claimed OOD openings; batch challenge `gamma` | Pre-gamma fixed-oracle discrepancies and authentic height-specific gamma coefficient ladders |
-| (S_5) | FRI folding commitments/challenges, query points and salted MMCS proofs | RBR proximity/knowledge extraction under adaptive quantum access and all authenticated openings |
-| (S_6) | Financial facade independently recompiles (P(x)) and checks final native verifier outcome | An extractor yielding a financial witness for x with quantified knowledge error |
+| S0 | Trusted statement `x`, public `P(x)`, deterministic program preprocessing commitment | Independent and immutable authentication of `(x,P(x))` |
+| S1 | Salted main trace MMCS commitment; lookup challenge pair sampled after commitment | Online/collapsing binding of the trace oracle before challenges |
+| S2 | LogUp permutation commitment and terminal; challenge `alpha` | Consistent opening/extraction of main + permutation oracle and nonzero denominators |
+| S3 | Quotient LDE chunks and hiding/randomization commitments; out-of-domain challenge `zeta` | ALI/DEEP degree/proximity reduction with actual ZK mask degrees |
+| S4 | Claimed OOD openings; batch challenge `gamma` | Pre-gamma fixed-oracle discrepancies and authentic height-specific gamma coefficient ladders |
+| S5 | FRI folding commitments/challenges, query points and salted MMCS proofs | RBR proximity/knowledge extraction under adaptive quantum access and all authenticated openings |
+| S6 | Financial facade independently recompiles `P(x)` and checks final native verifier outcome | An extractor yielding a financial witness for x with quantified knowledge error |
 
 The fixed-oracle gamma root bound in
 `NATIVE_PCS_GAMMA_FIXED_ORACLE_LEMMA.md` is a conditional algebraic
-lemma: (Pr[P_{h,X}(gamma)=0]le(deg P_{h,X})/|E|).
+lemma: `Pr[P_(h,X)(gamma)=0] <= deg(P_(h,X))/|E|`.
 For query indices sampled later and possibly correlated with gamma,
 a union over *all candidate positions* is needed. Crucially, the
 discrepancy polynomial must be fixed before gamma and nonzero.
@@ -86,17 +86,16 @@ commitments satisfy this hypothesis.
 ## 4. Four independent security claims
 
 **(A) Statistical/computational soundness.** For every adversarial
-prover and false public statement (x
-otin L_P), bound
-(Pr[V(x,pi)=1]). Quantify actual ALI/DEEP, LogUp, PCS batching,
+prover and false public statement `x` outside `L_P`, bound
+`Pr[V(x,proof)=1]`. Quantify actual ALI/DEEP, LogUp, PCS batching,
 FRI/list-decoding, salts, transcript and Merkle authentication losses
 under the chosen security model. An estimator's UDR terms are not a
 full quantum theorem.
 
 **(B) Knowledge soundness.** Construct a quantum-compatible
-polynomial-time extractor (mathrm{Ext}^{P^*}) such that any
+polynomial-time extractor `Ext^{P*}` such that any
 adversary producing an accepted proof with nonnegligible probability
-yields *one single witness* (w) satisfying (P(x)(w)=0),
+yields *one single witness* `w` satisfying `P(x)(w)=0`,
 with exact query/time/error accounting. Existence of honest witnesses
 or successful tests does NOT establish this; the required
 round-by-round knowledge state function for the actual
@@ -104,7 +103,7 @@ WiredAir+LogUp+HidingFriPcs remains unproved.
 
 **(C) Zero knowledge and unlinkability.** Define distributions of
 the *complete* public transcript for all pairs of valid private
-witnesses (w_0,w_1) for the same public x, and provide an efficient
+witnesses `w0,w1` for the same public `x`, and provide an efficient
 simulator or a composable indistinguishability reduction under
 quantum access. Measure revealing effects from Merkle query
 openings, public commitments, deterministic preprocessing, note and
@@ -127,35 +126,39 @@ universal adversarial statement above.
 
 ## 5. Quantitative QROM budget: no automatic 128-bit residual
 
-For the *conditional* two-term CMS-style research expression
+For the *conditional* two-term CMS-style research expression:
 
-[
-mathrm{Adv}_{mathrm{QROM}} le
-C_{mathrm{RBR}} Q^2,arepsilon_{mathrm{RBR}} +
-C_{mathrm{hash}} Q^3 2^{-lambda}
-+ 	ext{additional unproved events},
-]
+```text
+Adv_QROM <= C_RBR * Q^2 * epsilon_RBR
+          + C_hash * Q^3 / 2^lambda
+          + additional unproved events
+```
 
-evaluate each contribution separately. The executable file
+Evaluate each contribution separately. The executable file
 `qrom-global-budget.mjs` assumes those two terms *only* and keeps
 every theorem-application flag false.
 
-For (lambda=512, Q=2^{128}, C_{mathrm{hash}}=1),
-the hash term **alone** equals (2^{-128}). Adding any positive
-other term violates a strict total (le 2^{-128}) target.
-If instead (C_{mathrm{hash}}=2^{80}), that term alone is
-(2^{-48}). Thus the current arithmetic reduction does not have
-enough margin to certify 128-bit *residual adversarial advantage*
-at the full (2^{128})-query budget. This does not constitute an
-attack and does not preclude a different, tighter theorem or
-different well-justified security game.
+For `lambda=512, Q=2^128, C_hash=1`, the hash term **alone**
+equals `2^-128`. Adding any positive other term violates a strict
+total upper bound `<= 2^-128`. If instead `C_hash=2^80`, that
+term alone is `2^-48`. Thus the current arithmetic reduction
+does not have enough margin to certify 128-bit *residual adversarial
+advantage* at the full `2^128`-query budget. This does not constitute
+an attack and does not preclude a tighter theorem or different
+well-justified security game.
 
-Conversely, for a *hypothetical* (Q=2^{64}),
-(arepsilon_{mathrm{RBR}}=2^{-425}),
-(C_{mathrm{RBR}}=C_{mathrm{hash}}=2^{80}),
-the terms are (2^{-217}) and (2^{-240}), which pass the numeric
-screen but remain wholly **conditional** on proving the RBR,
-constants, quantum hash assumptions and other error terms.
+For a *hypothetical* `Q=2^64`, `epsilon_RBR=2^-425`, and
+`C_RBR=C_hash=2^80`, the two terms are `2^-217` and `2^-240`,
+which pass this numeric screen but remain wholly **conditional**
+on establishing the real RBR, constants, quantum hash assumptions
+and other error terms.
+
+The native E8 configuration retains an externally assumed
+170-bit collision-strength cap in its interactive estimator.
+Even if one conditionally used `epsilon_RBR=2^-170` at `Q=2^64`,
+the first term would offer only `170 - 128 = 42` bits before
+unmodeled constants. Thus an honest E8 proof does not, by
+itself, meet the research QROM target.
 
 The actual native financial prover currently uses BabyBear extension
 degree **8**, whereas degree **16** and 512 queries are still

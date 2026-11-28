@@ -508,6 +508,26 @@ fn lab_phase(label:&str,start:std::time::Instant,rows:usize){
     eprintln!("AEGIS_WIRED_PROVER_PHASE={} elapsed_ms={} rows={} {} {} {} {} {} {}",
         label,start.elapsed().as_millis(),rows,rss,hwm,anonymous,file,swap,data);
 }
+// Research-only allocator reclamation point. ProverData::from_instances
+// has finished public-preprocessing work; any temporary buffers already
+// freed by Plonky3 may still be resident in glibc arenas. malloc_trim(0)
+// returns these *unreachable* pages to Linux without touching live proof
+// data or changing protocol parameters. Benchmark opt-in only.
+#[cfg(all(target_os="linux",target_env="gnu"))]
+fn maybe_trim_after_preprocessing(start:std::time::Instant,rows:usize){
+    if std::env::var("AEGIS_V4_P3_TRIM_AFTER_PREPROCESS").as_deref()!=Ok("1"){
+        return;
+    }
+    unsafe extern "C" { fn malloc_trim(pad:usize)->i32; }
+    let trimmed=unsafe{malloc_trim(0)};
+    if std::env::var("AEGIS_V4_P3_PROFILE").as_deref()==Ok("1"){
+        eprintln!("AEGIS_WIRED_MEMORY_RECLAIM attempted=1 glibc_malloc_trim_result={}",trimmed);
+    }
+    lab_phase("public-preprocessed-trimmed",start,rows);
+}
+#[cfg(not(all(target_os="linux",target_env="gnu")))]
+fn maybe_trim_after_preprocessing(_start:std::time::Instant,_rows:usize){}
+
 pub(crate) fn prove_wired(program_bytes:&[u8],assignment:&[u8],output:&Path)->Result<(),()>{
     let start=std::time::Instant::now();
     let (program,sha)=public_program(program_bytes)?;
@@ -521,6 +541,7 @@ pub(crate) fn prove_wired(program_bytes:&[u8],assignment:&[u8],output:&Path)->Re
     let prover_data=ProverData::from_instances(&preprocessor_config,&instances)
         .map_err(|_|())?;
     lab_phase("public-preprocessed-committed",start,air.rows());
+    maybe_trim_after_preprocessing(start,air.rows());
     // Periodic RSS/high-water samples survive in the Actions log even when
     // the runner kills the process before /usr/bin/time can flush its file.
     // Only process memory and row count are logged; NEVER witness values.

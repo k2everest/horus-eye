@@ -209,6 +209,31 @@ jobs:
           retention-days: 3
 
 
+  # PCS/FRI memory-lifetime refactor: isolated patch of crates.io p3-fri
+  # 0.8.0 only. Small native STARK proves AND verifies, adversarial failures
+  # remain failures. This does not approve the large financial circuit.
+  plonky3-v4-fri-memory-overlay:
+    needs: [plonky3-v4-laboratory]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate structural FRI/PCS memory patch against native proof and verifier
+        run: |
+          bash -n aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh
+          node --check aegis-flow/experiments/pq128/v4/plonky3/scripts/prepare-fri-memory-overlay.mjs
+          bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aegis-p3-fri-memory-patch-source-manifest-${{ github.sha }}
+          path: work/pq128-fri-memory-patch-manifest.json
+          retention-days: 7
+          if-no-files-found: error
+
   # Degree-16 is NOT supported by the pinned upstream Monty31 multiplier.
   # Test against an isolated temporary source patch; never alter consensus
   # dependencies, publish a fake PQ128 guarantee, or weaken normal CI.

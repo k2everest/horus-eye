@@ -43,7 +43,7 @@ fi
 # NOT a proven upper bound. Do not bypass it with swap or fake environment vars.
 node "$gate" --require-capacity
 
-for command in cargo rustc timeout tee; do
+for command in cargo rustc timeout tee sha512sum; do
   command -v "$command" >/dev/null || { echo "MISSING_TOOL: $command" >&2; exit 78; }
 done
 if [[ ! -x /usr/bin/time ]]; then
@@ -68,6 +68,13 @@ echo 'Research uses SYNTHETIC notes only. Do not substitute real wallet secrets.
 cargo generate-lockfile --manifest-path "$manifest"
 RUSTFLAGS='-C target-cpu=native' cargo build --locked --release \
   --features parallel-sha512-research --manifest-path "$manifest"
+# Pin the executable at the moment it is built, before the proof exists.
+# This is local artifact integrity, NOT an independently audited binary.
+trusted_binary_sha512=$(sha512sum "$binary" | awk '{print $1}')
+if [[ ! "$trusted_binary_sha512" =~ ^[0-9a-f]{128}$ ]]; then
+  echo 'AEGIS_INVALID_PRE_PROVE_BINARY_PIN' >&2
+  exit 78
+fi
 
 AEGIS_V4_FULL_WIRED_SHA512=1 \
 AEGIS_V4_P3_PROFILE=1 \
@@ -100,16 +107,18 @@ JS
 # Independently recompile and verify a retained public receipt after the
 # original test process has terminated. The verifying facade reconstructs
 # the full circuit from the public financial statement, not from the proof.
-node --input-type=module - "$profile" "$retained" "$binary" "$offline_verdict" <<'JS'
+node --input-type=module - "$profile" "$retained" "$binary" "$offline_verdict" "$trusted_binary_sha512" <<'JS'
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {verifyRetainedSixSha512} from './aegis-flow/experiments/pq128/v4/verify-retained-six-sha512.mjs';
-const [profileFile,retainedDir,binaryPath,output]=process.argv.slice(2);
+const [profileFile,retainedDir,binaryPath,output,preProveBinarySha512]=process.argv.slice(2);
 const profile=JSON.parse(readFileSync(profileFile,'utf8'));
+assert.equal(profile.prover_binary_sha512,preProveBinarySha512,
+  'executable changed after proof preparation');
 const result=verifyRetainedSixSha512({
   retainedDir,binaryPath,
   expectedStatementDigest512:profile.statement_digest512,
-  expectedBinarySha512:profile.prover_binary_sha512,
+  expectedBinarySha512:preProveBinarySha512,
 });
 assert.equal(result.valid,true,'independent retained financial verifier rejected');
 assert.equal(result.financial_relation_proved,true);

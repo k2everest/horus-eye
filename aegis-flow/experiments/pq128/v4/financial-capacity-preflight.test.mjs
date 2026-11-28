@@ -26,6 +26,11 @@ test('six SHA512 public program has reproducible 2-adic trace geometry but NO PQ
   assert.equal(result.e16_extension_degree,16);
   assert.equal(result.fri_queries,512);
   assert.equal(result.random_hiding_codewords,16);
+  assert.equal(result.parameters_above_are_unintegrated_e16_candidate,true);
+  assert.equal(result.active_native_extension_degree,8);
+  assert.equal(result.active_native_fri_queries,320);
+  assert.equal(result.active_native_random_hiding_codewords,8);
+  assert.equal(result.active_native_pq128_security_qualified,false);
   for(const name of [
     'peak_memory_measured','full_plonky3_financial_proof_generated',
     'round_by_round_knowledge_soundness_proved','qrom_security_128_bits_proved',

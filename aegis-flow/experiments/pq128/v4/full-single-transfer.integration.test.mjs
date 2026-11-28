@@ -44,7 +44,11 @@ test('complete 1x1 SHA512 circuit produces Plonky3 proof with LogUp wire consist
     const digest=financialStatementDigest512(f.statement);
     const manifest=compileOneInOneOut512({statement:f.statement,expectedStatementDigest:digest});
     assert.equal(manifest.hash_calls,6);
-    assert.ok(manifest.gate_count>1_000_000);
+    // Freeze the exact geometry of the fully measured, audited 1-in/1-out
+    // synthetic financial scenario. If semantics or fixtures change, do not
+    // present a different proof as the promised 3,062,634-gate experiment.
+    assert.equal(manifest.gate_count,3_062_634);
+    assert.equal(manifest.wire_count,3_062_706);
     stage('six-sha512-public-circuit-compiled',started);
     const programPath=join(dir,'trusted-public-program.bin');
     const witnessPath=join(dir,'private-assignment.bin');
@@ -54,6 +58,8 @@ test('complete 1x1 SHA512 circuit produces Plonky3 proof with LogUp wire consist
     assert.equal(pub.byte_length,readFileSync(programPath).byteLength);
     const actualRbr=JSON.parse(run('security-report-wired',programPath));
     assert.equal(actualRbr.rbr_report_is_for_actual_compiled_wired_air,true);
+    assert.equal(actualRbr.trace_rows,4_194_304,
+      'expected exact trace geometry of the single six-SHA512 proof');
     assert.ok(actualRbr.rbr_breakdown.udr.terms.some(t=>t.label==='logup-fingerprint'));
     assert.equal(actualRbr.qrom_fiat_shamir_reduction_proved,false);
     process.stderr.write('AEGIS_FINANCIAL_RBR_PUBLIC='+JSON.stringify({

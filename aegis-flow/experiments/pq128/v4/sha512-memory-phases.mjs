@@ -31,7 +31,7 @@ export function analyzeSha512MemoryLog(logText){
   }
   const firstProver=entries.find(e=>e.phase==='batch-stark-progress');
   const lastPrep=entries.findLast(e=>e.phase==='public-preprocessed-committed');
-  const peak=entries.reduce((a,b)=>a.rss_kib>=b.rss_kib?a:b,null);
+  const peak=entries.reduce((a,b)=>!a||b.rss_kib>a.rss_kib?b:a,null);
   const baseline=lastPrep?.rss_kib??null;
   return Object.freeze({
     schema:'AEGIS_SHA512_NATIVE_MEMORY_PHASES_V1',

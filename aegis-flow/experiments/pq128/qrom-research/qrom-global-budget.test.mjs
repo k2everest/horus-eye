@@ -33,3 +33,12 @@ test('margins and query budget affect terms independently',()=>{
   assert.equal(r.hash_term_consumes_or_exceeds_budget,true);
   assert.equal(r.pq128_demonstrated,false);
 });
+
+test('native extension-8 estimator capped at 170 bits cannot pass Q=2^64 QROM loss',()=>{
+  const result=conditionalGlobalQromBudget({
+    log2Queries:64,log2RbrFailure:170,
+    log2RbrConstant:0,log2HashConstant:0});
+  assert.equal(result.rbr_term_residual_bits,42);
+  assert.equal(result.conditional_numeric_inequality_passes,false);
+  assert.equal(result.pq128_demonstrated,false);
+});

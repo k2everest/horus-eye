@@ -29,7 +29,12 @@ export function conditionalGlobalQromBudget({
     hash_term_residual_bits:hashBits,
     combined_residual_bits:combinedBits,
     hash_term_consumes_or_exceeds_budget:hashTermCannotMeetTargetAlone,
-    conditional_numeric_inequality_passes:combinedBits>=targetResidualBits,
+    // Each contribution is strictly positive. If ANY term already
+    // reaches the target, the sum cannot be below that target; do not
+    // allow floating-point underflow to turn this into a false pass.
+    conditional_numeric_inequality_passes:
+      rbrBits>targetResidualBits&&hashBits>targetResidualBits&&
+      combinedBits>=targetResidualBits,
     real_RBR_proved:false,concrete_quantum_constants_proved:false,
     SHA512_is_ideal_oracle_proved:false,
     quantum_commitment_binding_proved:false,

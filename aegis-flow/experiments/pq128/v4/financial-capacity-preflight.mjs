@@ -62,9 +62,17 @@ export function publicSixSha512Capacity() {
     avoided_raw_trace_bytes_lower_bound:Number(savedTraceBytes),
     reduction_in_raw_trace_bytes_percent:Number((100*Number(savedTraceBytes)/Number(oldTraceBytes)).toFixed(2)),
     prover_peak_ram_reduction_measured:false,
+    // Research targets below are *not* active in the actual native
+    // wired prover; its current Rust Config remains BabyBear^8 with
+    // 320 FRI queries and 8 random hiding codewords.
     e16_extension_degree:16,
     fri_queries:E16_QUERIES,
     random_hiding_codewords:E16_RANDOM_CODEWORDS,
+    parameters_above_are_unintegrated_e16_candidate:true,
+    active_native_extension_degree:8,
+    active_native_fri_queries:320,
+    active_native_random_hiding_codewords:8,
+    active_native_pq128_security_qualified:false,
     peak_memory_measured:false,
     full_plonky3_financial_proof_generated:false,
     round_by_round_knowledge_soundness_proved:false,

@@ -97,6 +97,7 @@ test('one full FIPS SHA-512 compression under native Plonky3 LogUp proves its pu
         // certificate is never inferred from a self-declared profile.
         benchmark_allocator:process.env.AEGIS_SHA512_BENCH_ALLOCATOR??'unspecified',
         benchmark_rayon_threads:process.env.RAYON_NUM_THREADS??null,
+        benchmark_glibc_trim:process.env.AEGIS_V4_P3_TRIM_AFTER_PREPROCESS==='1',
         benchmark_malloc_arena_max:process.env.MALLOC_ARENA_MAX??null,
         benchmark_jemalloc_config:process.env.MALLOC_CONF??null,
         native_exit_code:native.status,

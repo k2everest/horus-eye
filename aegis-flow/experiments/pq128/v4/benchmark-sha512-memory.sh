@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AEGIS V4 experiment ONLY. Same SHA512/LogUp/FRI/HidingFriPcs proof, varying
-# process allocation/worker scheduling. Three independent prove + verify runs.
+# process allocation/worker scheduling. Four independent prove + verify runs.
 # Does not execute the 6-SHA512 financial proof or authorize PQ128.
 set -euo pipefail
 umask 077
@@ -51,7 +51,7 @@ if [[ "$mode" == "--check" ]]; then
   else
     echo "jemalloc variant: missing; install Ubuntu package libjemalloc2"
   fi
-  echo "No proving occurred. --compare runs THREE complete native proofs."
+  echo "No proving occurred. --compare runs FOUR complete native proofs."
   exit 0
 fi
 
@@ -69,7 +69,7 @@ RUSTFLAGS='-C target-cpu=native' cargo build --locked --release \
 # The first experiment is the current glibc/Rayon baseline, the second
 # reduces Rayon workers, and the third uses an opt-in Linux jemalloc arena.
 run_one(){
-  local label="$1" workers="$2" allocator="$3"
+  local label="$1" workers="$2" allocator="$3" trim="$4"
   local outfile="$dir/${label}.json" logfile="$dir/${label}.log"
   echo "AEGIS_SHA512_RUN_START label=$label threads=$workers allocator=$allocator"
   if [[ "$allocator" == "jemalloc" ]]; then
@@ -77,6 +77,7 @@ run_one(){
       LD_PRELOAD="$jemalloc" \
       MALLOC_CONF="narenas:2,dirty_decay_ms:0,muzzy_decay_ms:0,background_thread:true" \
       AEGIS_SHA512_BENCH_ALLOCATOR=jemalloc \
+      AEGIS_V4_P3_TRIM_AFTER_PREPROCESS="$trim" \
       AEGIS_V4_P3_PROFILE=1 \
       AEGIS_V4_P3_INTEGRATION=1 \
       AEGIS_V4_P3_BINARY="$binary" \
@@ -90,6 +91,7 @@ run_one(){
     env -u LD_PRELOAD -u MALLOC_CONF \
       MALLOC_ARENA_MAX=2 \
       AEGIS_SHA512_BENCH_ALLOCATOR=glibc \
+      AEGIS_V4_P3_TRIM_AFTER_PREPROCESS="$trim" \
       AEGIS_V4_P3_PROFILE=1 \
       AEGIS_V4_P3_INTEGRATION=1 \
       AEGIS_V4_P3_BINARY="$binary" \
@@ -111,21 +113,22 @@ assert.equal(r.native_exit_code,0);
 assert.ok(r.peak_rss_kib>0);
 assert.equal(r.pq128_demonstrated,false);
 console.log('AEGIS_SHA512_ALLOCATOR_MEASURED='+JSON.stringify({
-  mode:r.benchmark_allocator,threads:r.benchmark_rayon_threads,
+  mode:r.benchmark_allocator,threads:r.benchmark_rayon_threads,trim:r.benchmark_glibc_trim,
   peak_rss_kib:r.peak_rss_kib,wall_clock:r.wall_clock,
   program_sha512:r.program_sha512
 }));
 JS
 }
-run_one "glibc-rayon2" 2 glibc
-run_one "glibc-rayon1" 1 glibc
-run_one "jemalloc-rayon2" 2 jemalloc
+run_one "glibc-rayon2" 2 glibc 0
+run_one "glibc-rayon2-trim" 2 glibc 1
+run_one "glibc-rayon1" 1 glibc 0
+run_one "jemalloc-rayon2" 2 jemalloc 0
 
 node --input-type=module - "$dir" <<'JS'
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
-const dir=process.argv[2], labels=['glibc-rayon2','glibc-rayon1','jemalloc-rayon2'];
+const dir=process.argv[2], labels=['glibc-rayon2','glibc-rayon2-trim','glibc-rayon1','jemalloc-rayon2'];
 const results=labels.map(label=>{
   const r=JSON.parse(readFileSync(join(dir,label+'.json'),'utf8'));
   assert.equal(r.native_exit_code,0);

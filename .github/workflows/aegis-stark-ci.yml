@@ -73,6 +73,10 @@ jobs:
         env:
           AEGIS_V4_ONE_CIRCUIT_INTEGRATION: '1'
         run: node --test --test-concurrency=1 aegis-flow/experiments/pq128/v4/single-transfer-circuit.test.mjs
+      - name: Derive first 1/8 real financial gate resource pilot without native proving
+        run: |
+          node aegis-flow/experiments/pq128/v4/run-financial-prefix-pilot.mjs --prepare 0.125 > pq128-financial-prefix-study.json
+          node -e "const d=require('./pq128-financial-prefix-study.json'); if(d.schema!=='AEGIS_FINANCIAL_PREFIX_PILOT_V1'||d.partial_gate_count<100000||d.full_gate_count<3000000||d.financial_six_sha512_proved!==false||d.memory.model_is_not_peak_memory_upper_bound!==true||d.pq128_demonstrated!==false)process.exit(1)"
       - name: Record finite query-model obligations without approving the complete protocol
         run: node aegis-flow/experiments/pq128/quantitative/demo.mjs > pq128-quantitative-research.json
       - name: Explore bounded parameter combinations under two explicit conditional targets
@@ -124,6 +128,7 @@ jobs:
             pq128-v5-release-blocked.json
             pq128-six-sha512-memory-screen.json
             pq128-global-qrom-budget.json
+            pq128-financial-prefix-study.json
           retention-days: 3
           if-no-files-found: error
 

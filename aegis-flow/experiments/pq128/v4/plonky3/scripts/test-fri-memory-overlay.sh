@@ -35,7 +35,13 @@ fi
 patch_arg="patch.crates-io.p3-fri.path=\"$overlay\""
 RUSTFLAGS='-C target-cpu=native' cargo --config "$patch_arg" build \
   --release --features parallel-sha512-research --manifest-path "$manifest"
-RUSTFLAGS='-C target-cpu=native' cargo --config "$patch_arg" test \
+# The native x86-64 AVX2/AVX512 code path is valid for standard BabyBear,
+# but the separately gated BabyBear16 research spike requires a temporary
+# Monty31 SIMD patch and does not implement MontyParametersAVX2 upstream.
+# Cargo compiles all #[cfg(test)] modules even with a test-name filter.
+# Compile the Rust TEST binary for baseline x86-64 (no AVX2), as the
+# successful ordinary CI does; the actual RELEASE prover stays native.
+RUSTFLAGS='-C target-cpu=x86-64 -C target-feature=-avx2,-avx512f' cargo --config "$patch_arg" test \
   --release --features parallel-sha512-research --manifest-path "$manifest" \
   wired_r1cs::tests:: -- --test-threads=1
 binary="$root/aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab"

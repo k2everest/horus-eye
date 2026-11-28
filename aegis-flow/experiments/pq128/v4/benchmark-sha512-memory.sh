@@ -3,6 +3,7 @@
 # process allocation/worker scheduling. Three independent prove + verify runs.
 # Does not execute the 6-SHA512 financial proof or authorize PQ128.
 set -euo pipefail
+umask 077
 
 mode="${1:---check}"
 if [[ "$mode" != "--check" && "$mode" != "--compare" ]]; then
@@ -100,6 +101,7 @@ run_one(){
         2>&1 | tee "$logfile"
   fi
   [[ -s "$outfile" ]] || { echo "MISSING_RESULT: $label" >&2; exit 1; }
+  node aegis-flow/experiments/pq128/v4/sha512-memory-phases.mjs "$logfile" > "$dir/${label}-phases.json"
   node --input-type=module - "$outfile" <<'JS'
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';

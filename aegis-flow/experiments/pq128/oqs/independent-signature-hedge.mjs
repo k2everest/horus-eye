@@ -38,6 +38,14 @@ function approvedKey(key,type){
 function validSig(bytes,kind){
   return bytes instanceof Uint8Array&&bytes.length===SIG_LENGTHS[kind];
 }
+function canonicalPin(v){return typeof v==='string'&&/^[a-f0-9]{128}$/.test(v);}
+export function fingerprintPqResearchPublicKey(key){
+  if(!(key instanceof crypto.KeyObject)||key.type!=='public'||
+    !['ml-dsa-87','slh-dsa-shake-256f'].includes(key.asymmetricKeyType))
+    throw new TypeError('APPROVED_PQ_PUBLIC_KEY_REQUIRED');
+  return crypto.createHash('sha512').update(
+    key.export({format:'der',type:'spki'})).digest('hex');
+}
 function requiredRuntime(){
   const [major,minor]=process.versions.node.split('.').map(Number);
   if(major<24||(major===24&&minor<8)||typeof crypto.verify!=='function')
@@ -54,14 +62,32 @@ export function frameDualPqResearchReceipt(message){
 // proof of possession for the key material. No implicit ML-DSA fallback.
 export function verifyDualPqResearchReceipt({
   message,mlDsaPublicKey,slhDsaPublicKey,mlDsaSignature,slhDsaSignature,
+  expectedMlDsaSpkiSha512,expectedSlhDsaSpkiSha512,
 }={}){
   requiredRuntime();
   if(!approvedKey(mlDsaPublicKey,'ml-dsa-87')||
      !approvedKey(slhDsaPublicKey,'slh-dsa-shake-256f')||
      !validSig(mlDsaSignature,'ml-dsa-87')||
-     !validSig(slhDsaSignature,'slh-dsa-shake-256f'))
-    return Object.freeze({valid:false,reason:'MISSING_OR_DOWNGRADED_DUAL_SIGNATURE',
+     !validSig(slhDsaSignature,'slh-dsa-shake-256f')||
+     !canonicalPin(expectedMlDsaSpkiSha512)||
+     !canonicalPin(expectedSlhDsaSpkiSha512))
+    return Object.freeze({valid:false,reason:'MISSING_OR_DOWNGRADED_DUAL_SIGNATURE_OR_TRUST_PIN',
       pq128_demonstrated:false,production_ready:false});
+  // Pinned key digests must be supplied by a TRUSTED, separate registry.
+  // Never let an attacker-controlled receipt self-authorize its keys.
+  try{
+    if(!crypto.timingSafeEqual(
+      Buffer.from(fingerprintPqResearchPublicKey(mlDsaPublicKey),'hex'),
+      Buffer.from(expectedMlDsaSpkiSha512,'hex'))||
+       !crypto.timingSafeEqual(
+      Buffer.from(fingerprintPqResearchPublicKey(slhDsaPublicKey),'hex'),
+      Buffer.from(expectedSlhDsaSpkiSha512,'hex')))
+      return Object.freeze({valid:false,reason:'UNTRUSTED_PQ_SIGNING_KEYS',
+        pq128_demonstrated:false,production_ready:false});
+  }catch{
+    return Object.freeze({valid:false,reason:'UNTRUSTED_PQ_SIGNING_KEYS',
+      pq128_demonstrated:false,production_ready:false});
+  }
   const framed=frameDualPqResearchReceipt(message);
   let moduleValid=false,hashValid=false;
   try{

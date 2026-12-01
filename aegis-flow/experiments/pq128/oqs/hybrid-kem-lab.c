@@ -1,6 +1,6 @@
 /* Experimental two-family KEM laboratory; not a network protocol. */
 #include <oqs/oqs.h>
-#include <oqs/sha3.h>
+#include <openssl/evp.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,19 +23,22 @@ static int combine(const part *a,const part *b,const uint8_t *sa,const uint8_t *
  /* Fixed suite and ordered, length-delimited public transcript; no fallback. */
  static const uint8_t domain[]="AEGIS-RESEARCH-HYBRID-KEM-V1:ML-KEM-1024+HQC-5:SHAKE256";
  if(!a || !b || !sa || !sb || !a->k || !b->k) return 0;
- OQS_SHA3_shake256_inc_ctx ctx;
- OQS_SHA3_shake256_inc_init(&ctx);
- OQS_SHA3_shake256_inc_absorb(&ctx,domain,sizeof(domain));
- OQS_SHA3_shake256_inc_absorb(&ctx,sa,32); OQS_SHA3_shake256_inc_absorb(&ctx,sb,32);
+ EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+ if(!ctx)return 0;
+ if(EVP_DigestInit_ex(ctx,EVP_shake256(),NULL)!=1)goto fail;
+ if(EVP_DigestUpdate(ctx,domain,sizeof(domain))!=1)goto fail;
+ if(EVP_DigestUpdate(ctx,sa,32)!=1)goto fail; if(EVP_DigestUpdate(ctx,sb,32)!=1)goto fail;
  const part *ps[]={a,b};
  for(size_t i=0;i<2;i++){
    const part *p=ps[i]; const uint8_t *fields[]={p->pk,p->ct};
    size_t lens[]={p->k->length_public_key,p->k->length_ciphertext};
-   for(size_t j=0;j<2;j++){ if(!fields[j] || lens[j]>UINT32_MAX){OQS_SHA3_shake256_inc_ctx_release(&ctx);return 0;}
+   for(size_t j=0;j<2;j++){ if(!fields[j] || lens[j]>UINT32_MAX){goto fail;}
     uint32_t n=(uint32_t)lens[j]; uint8_t len[]={n>>24,n>>16,n>>8,n};
-    OQS_SHA3_shake256_inc_absorb(&ctx,len,4); OQS_SHA3_shake256_inc_absorb(&ctx,fields[j],lens[j]); }
+    if(EVP_DigestUpdate(ctx,len,4)!=1)goto fail; if(EVP_DigestUpdate(ctx,fields[j],lens[j])!=1)goto fail; }
  }
- OQS_SHA3_shake256_inc_finalize(&ctx); OQS_SHA3_shake256_inc_squeeze(out,32,&ctx); OQS_SHA3_shake256_inc_ctx_release(&ctx); return 1;
+ if(EVP_DigestFinalXOF(ctx,out,32)!=1)goto fail;
+ EVP_MD_CTX_free(ctx);return 1;
+ fail: EVP_MD_CTX_free(ctx);return 0;
 }
 int main(void){
  const struct rlimit lim={0,0}; if(setrlimit(RLIMIT_CORE,&lim)!=0)return 1;

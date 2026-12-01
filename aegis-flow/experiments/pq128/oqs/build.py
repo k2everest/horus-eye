@@ -258,7 +258,7 @@ def main():
     hybrid = run / 'aegis-hybrid-kem-lab'
     subprocess.run([gcc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
                     '-I', str(install / 'include'), str(HERE / 'hybrid-kem-lab.c'),
-                    str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-o', str(hybrid)],
+                    str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-lcrypto', '-o', str(hybrid)],
                    env=environment, check=True)
     os.replace(hybrid, OUTPUT / 'bin/aegis-hybrid-kem-lab')
     metadata = subprocess.run([str(staged_helper), 'metadata'], input=b'', capture_output=True,

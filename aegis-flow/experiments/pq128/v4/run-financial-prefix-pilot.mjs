@@ -55,8 +55,14 @@ try{
       host.effectiveLimitKiB??host.availableMemoryKiB);
     const memory=prefixMemoryScreen({
       traceRows:publicSummary.trace_rows,availableMemoryKiB:availableKiB});
-    const summary={schema:'AEGIS_FINANCIAL_PREFIX_PILOT_V1',fraction,
-      ...publicSummary,memory,
+    // The inner publicSummary has its own RESOURCE_STUDY schema.
+    // Spread it first, then explicitly bind the outer PILOT envelope.
+    // Otherwise the spread silently replaces the envelope schema and
+    // causes the hosted CI research-artifact contract to reject it.
+    const summary={...publicSummary,
+      schema:'AEGIS_FINANCIAL_PREFIX_PILOT_V1',
+      inner_resource_study_schema:publicSummary.schema,
+      fraction,memory,
       full_sha512_proof_executed:false,
       financial_proof_accepted:false,
       pq128_demonstrated:false};

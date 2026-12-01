@@ -17,6 +17,14 @@ export function v5ReleaseReadiness(){
   quantum_proof_of_knowledge_proved:false,
   quantum_zero_knowledge_and_unlinkability_proved:false,
   ml_dsa87_and_ml_kem1024_end_to_end_audited:false,
+  // November 30, 2026 Anthropic lattice cryptanalysis: ML-KEM-1024 and
+  // ML-DSA-87 are both module-lattice based. Laboratory-only dual-signature
+  // checks are NOT equivalent to trusted consensus key validation or to
+  // KEM diversification. No downgrade-to-lattice-only release permitted.
+  post_anthropic_lattice_cryptanalysis_review_signed_off:false,
+  independent_hash_based_signature_required_by_consensus:false,
+  independent_code_based_pq_kem_hybrid_audited:false,
+  pqc_algorithm_agility_and_version_negotiation_audited:false,
   mainnet_consensus_mining_wallet_p2p_audited:false,
   independent_external_crypto_audit_signed_and_verified:false,
   reproducible_release_attested:false,

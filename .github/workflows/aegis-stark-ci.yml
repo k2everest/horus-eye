@@ -292,7 +292,6 @@ jobs:
     needs: [plonky3-v4-laboratory]
     runs-on: ubuntu-latest
     timeout-minutes: 28
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -303,11 +302,55 @@ jobs:
         run: |
           node --test aegis-flow/experiments/pq128/v4/financial-capacity-preflight.test.mjs
           node aegis-flow/experiments/pq128/v4/financial-capacity-preflight.mjs
+      # Hosted ubuntu-latest runners have substantially less RAM than the
+      # 20 GiB measured native single SHA-512 and ~160 GiB estimated six-hash
+      # prover. Never run an OOM-prone proof just to make a PR CI red.
+      # Publish a machine-readable *not executed* resource verdict instead.
+      - name: Fail-closed RAM capacity gate for real SHA-512 proving
+        id: capacity
+        run: |
+          mkdir -p work
+          node --input-type=module <<'JS'
+          import {appendFileSync,writeFileSync} from 'node:fs';
+          import {publicSixSha512Capacity} from './aegis-flow/experiments/pq128/v4/financial-capacity-preflight.mjs';
+          import {readLinuxAvailableMemoryKiB,assessSixSha512Memory} from './aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs';
+          const host=readLinuxAvailableMemoryKiB();
+          const availableKiB=host.effectiveLimitKiB===null?
+            host.availableMemoryKiB:Math.min(host.availableMemoryKiB,host.effectiveLimitKiB);
+          // Only opt into one-SHA proving when a host can safely run the
+          // previously observed 20-GiB RSS process with meaningful headroom.
+          const oneShaMinimumKiB=48*1048576;
+          const oneShaEligible=availableKiB>=oneShaMinimumKiB;
+          const full=assessSixSha512Memory({
+            geometry:publicSixSha512Capacity(),...host});
+          const sixEligible=oneShaEligible&&full.sufficient_host_memory_screen;
+          const result={
+            schema:'AEGIS_PQ128_CI_REAL_SHA512_CAPACITY_GATE_V1',
+            available_kib:availableKiB,
+            one_sha512_minimum_kib:oneShaMinimumKiB,
+            single_sha512_real_prover_eligible:oneShaEligible,
+            six_sha512_real_prover_eligible:sixEligible,
+            six_sha512_screen_threshold_kib:full.screening_threshold_kib,
+            no_proof_was_executed_by_this_gate:true,
+            insufficient_host_is_not_cryptographic_failure:true,
+            quantum_128_bit_soundness_proved:false,
+            full_six_sha512_proof_verified:false,
+            pq128_demonstrated:false,
+            production_ready:false,
+          };
+          writeFileSync('work/ci-sha512-capacity.json',
+            JSON.stringify(result,null,2)+'\n');
+          appendFileSync(process.env.GITHUB_OUTPUT,
+            'one_sha512='+oneShaEligible+'\nfull_six_sha512='+sixEligible+'\n');
+          console.log('AEGIS_CI_SHA512_CAPACITY_GATE='+JSON.stringify(result));
+          JS
       - name: Compile actual Plonky3 LogUp proof engine
+        if: ${{ steps.capacity.outputs.one_sha512 == 'true' }}
         run: |
           cargo generate-lockfile --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
           RUSTFLAGS='-C target-cpu=native' cargo build --locked --release --features parallel-sha512-research --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
       - name: Prove a complete SHA-512 compression with real Plonky3 LogUp before full six-hash proof
+        if: ${{ steps.capacity.outputs.one_sha512 == 'true' }}
         env:
           AEGIS_V4_P3_INTEGRATION: '1'
           RAYON_NUM_THREADS: '2'
@@ -318,6 +361,7 @@ jobs:
           mkdir -p work
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 360s node --test aegis-flow/experiments/pq128/v4/sha512-wired-native.integration.test.mjs
       - name: Attempt complete 1-in-1-out six-SHA512 proof under hard resource budget
+        if: ${{ steps.capacity.outputs.full_six_sha512 == 'true' }}
         env:
           AEGIS_V4_FULL_WIRED_SHA512: '1'
           RAYON_NUM_THREADS: '2'
@@ -326,12 +370,14 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: |
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 1200s node --test --test-concurrency=1 aegis-flow/experiments/pq128/v4/full-single-transfer.integration.test.mjs
-      - name: Preserve public SHA512 prover resource metrics even if full transfer fails
+      - name: Preserve public host-eligibility evidence and any real SHA512 prover profile
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: aegis-one-sha512-prover-profile-${{ github.sha }}
-          path: work/sha512-one-prover-profile.json
+          path: |
+            work/ci-sha512-capacity.json
+            work/sha512-one-prover-profile.json
           retention-days: 7
           if-no-files-found: warn
 

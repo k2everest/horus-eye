@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {sliceFinancialProgramForResourceStudy,prefixMemoryScreen} from './financial-prefix-capacity.mjs';
 const magic=Buffer.from('AEGIS_V4_BOOLEAN_PROGRAM_V2\0','ascii');
 function syntheticProgram(){
@@ -74,4 +76,26 @@ test('exact native row geometry accounts for EQ rows with no wire outputs',()=>{
   // wires it requires 3 + (6-2) = 7 rows, padded to 4096.
   assert.equal(r.publicSummary.source_rows_required,7);
   assert.equal(r.publicSummary.trace_rows,4096);
+});
+
+test('CLI preflight emits distinct PILOT envelope, retaining subordinate resource-study schema',()=>{
+  const script=fileURLToPath(new URL('./run-financial-prefix-pilot.mjs',import.meta.url));
+  const result=spawnSync(process.execPath,[script,'--prepare','0.125'],{
+    encoding:'utf8',timeout:30000,maxBuffer:65536,
+  });
+  assert.equal(result.status,0,result.stderr);
+  const envelope=JSON.parse(result.stdout);
+  assert.equal(envelope.schema,'AEGIS_FINANCIAL_PREFIX_PILOT_V1');
+  assert.equal(envelope.inner_resource_study_schema,
+    'AEGIS_FINANCIAL_PREFIX_RESOURCE_STUDY_V1');
+  assert.equal(envelope.fraction,'0.125');
+  assert.equal(envelope.full_gate_count,3062634);
+  assert.equal(envelope.partial_gate_count,382829);
+  assert.equal(envelope.private_witness_included_in_public_summary,false);
+  assert.equal(envelope.memory.model_is_not_peak_memory_upper_bound,true);
+  assert.equal(envelope.financial_six_sha512_proved,false);
+  assert.equal(envelope.financial_proof_accepted,false);
+  assert.equal(envelope.pq128_demonstrated,false);
+  assert.equal('witness' in envelope,false);
+  assert.equal('private_witness' in envelope,false);
 });

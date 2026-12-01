@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {DUAL_PQ_SIGNATURE_POLICY,frameDualPqResearchReceipt,
-  verifyDualPqResearchReceipt} from './independent-signature-hedge.mjs';
+  fingerprintPqResearchPublicKey,verifyDualPqResearchReceipt} from './independent-signature-hedge.mjs';
 
 test('research policy rejects lattice-only claim and never promotes mainnet',()=>{
   assert.deepEqual(DUAL_PQ_SIGNATURE_POLICY.signature_algorithms,
@@ -34,13 +34,18 @@ test('signature AND: both valid; fail with absent, mutated, wrong or downgraded 
   assert.equal(mlSignature.length,4627);
   assert.equal(slhSignature.length,49856);
   const input={message,mlDsaPublicKey:ml.publicKey,slhDsaPublicKey:slh.publicKey,
-    mlDsaSignature:mlSignature,slhDsaSignature:slhSignature};
+    mlDsaSignature:mlSignature,slhDsaSignature:slhSignature,
+    expectedMlDsaSpkiSha512:fingerprintPqResearchPublicKey(ml.publicKey),
+    expectedSlhDsaSpkiSha512:fingerprintPqResearchPublicKey(slh.publicKey)};
   const good=verifyDualPqResearchReceipt(input);
   assert.equal(good.valid,true);
   assert.equal(good.ml_dsa_87_valid,true);
   assert.equal(good.slh_dsa_shake_256f_valid,true);
   assert.equal(good.pq128_demonstrated,false);
   assert.equal(good.production_ready,false);
+  assert.equal(verifyDualPqResearchReceipt({...input,expectedMlDsaSpkiSha512:undefined}).valid,false);
+  assert.equal(verifyDualPqResearchReceipt({...input,expectedSlhDsaSpkiSha512:'00'.repeat(64)}).valid,false);
+  assert.equal(verifyDualPqResearchReceipt({...input,expectedMlDsaSpkiSha512:'00'.repeat(64)}).valid,false);
   const noHash=verifyDualPqResearchReceipt({...input,slhDsaSignature:undefined});
   assert.equal(noHash.valid,false);
   const onlyHash=verifyDualPqResearchReceipt({...input,mlDsaSignature:undefined});

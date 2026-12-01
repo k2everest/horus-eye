@@ -239,7 +239,7 @@ def main():
         '-DOQS_BUILD_ONLY_LIB=ON',
         '-DOQS_DIST_BUILD=ON',
         '-DOQS_USE_OPENSSL=OFF',
-        '-DOQS_MINIMAL_BUILD=KEM_ml_kem_1024;SIG_ml_dsa_87',
+        '-DOQS_MINIMAL_BUILD=KEM_ml_kem_1024;KEM_hqc_5;SIG_ml_dsa_87',
     ]
     environment = dict(os.environ)
     # Do not permit ambient flags/library search paths to alter this build.
@@ -255,6 +255,12 @@ def main():
                     '-I', str(install / 'include'), str(HERE / 'bridge.c'),
                     str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-o', str(staged_helper)],
                    env=environment, check=True)
+    hybrid = run / 'aegis-hybrid-kem-lab'
+    subprocess.run([gcc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-I', str(install / 'include'), str(HERE / 'hybrid-kem-lab.c'),
+                    str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-o', str(hybrid)],
+                   env=environment, check=True)
+    os.replace(hybrid, OUTPUT / 'bin/aegis-hybrid-kem-lab')
     metadata = subprocess.run([str(staged_helper), 'metadata'], input=b'', capture_output=True,
                               env=environment, check=True, timeout=10)
     if metadata.stderr or json.loads(metadata.stdout) != EXPECTED_METADATA:

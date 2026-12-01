@@ -395,6 +395,8 @@ jobs:
           python-version: '3.12'
       - name: Build the checksum-pinned minimal liboqs laboratory helper
         run: python3 aegis-flow/experiments/pq128/oqs/build.py
+      - name: Require genuine ML-KEM-1024 and HQC-5 hybrid KEM agreement and tamper tests
+        run: work/oqs/bin/aegis-hybrid-kem-lab
       - name: Test strict public-key formats and private subprocess boundaries
         run: node --test aegis-flow/experiments/pq128/oqs/backend.test.mjs
       - name: Require genuine C and Node signature and KEM interoperability

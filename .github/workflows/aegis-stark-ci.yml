@@ -20,6 +20,8 @@ jobs:
           node-version: '24'
       - name: Test experimental SHA-512 bindings and conditional standalone FRI arithmetic
         run: node --test aegis-flow/experiments/pq128/*.test.mjs aegis-flow/experiments/pq128/fri/*.test.mjs aegis-flow/experiments/pq128/financial/*.test.mjs aegis-flow/experiments/pq128/constraints/*.test.mjs aegis-flow/experiments/pq128/quantitative/*.test.mjs aegis-flow/experiments/pq128/v4/*.test.mjs aegis-flow/experiments/pq128/native/backend.test.mjs
+      - name: Enforce non-lattice SLH-DSA-256f AND ML-DSA-87 research signer against downgrade and tamper
+        run: node --test aegis-flow/experiments/pq128/oqs/independent-signature-hedge.test.mjs
       - name: Check isolated SHA512 proving and allocator benchmark scripts without expensive proving
         run: |
           bash -n aegis-flow/experiments/pq128/v4/run-one-sha512-highmem.sh

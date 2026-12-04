@@ -1,0 +1,57 @@
+{
+  "schema": "AEGIS_GLOBAL_SECTOR_CPB_V1",
+  "local": {
+    "blocks": 4374,
+    "comparisons": 72,
+    "completeBlocks": 48,
+    "missingBlocks": 510,
+    "collisionBlocks": 3816
+  },
+  "scenarios": [
+    {
+      "k": 64,
+      "bits": 250.69264507794242,
+      "pass": true,
+      "threshold": 125.11871460340842,
+      "overhead": "2147534724"
+    },
+    {
+      "k": 96,
+      "bits": 215.356143810192,
+      "pass": true,
+      "threshold": 125.11871460340842,
+      "overhead": "2147534724"
+    },
+    {
+      "k": 120,
+      "bits": 143.35614381022526,
+      "pass": true,
+      "threshold": 125.11871460340842,
+      "overhead": "2147534724"
+    },
+    {
+      "k": 122,
+      "bits": 137.35614381022526,
+      "pass": true,
+      "threshold": 125.11871460340842,
+      "overhead": "2147534724"
+    },
+    {
+      "k": 123,
+      "bits": 134.35614381022526,
+      "pass": true,
+      "threshold": 125.11871460340842,
+      "overhead": "2147534724"
+    },
+    {
+      "k": 128,
+      "bits": 119.35614381022526,
+      "pass": false,
+      "threshold": 125.11871460340842,
+      "overhead": "2147534724"
+    }
+  ],
+  "constantAdvantageThreshold": 167.45204793674176,
+  "independentReviewPending": true,
+  "pq128Demonstrated": false
+}

@@ -1,0 +1,159 @@
+{
+  "schema": "AEGIS_CPB_IDEAL_QROM_BUDGET_V1",
+  "source": "Unruh eprint 2015/361 revised Lemmas 32,33 and Definition 22",
+  "scenarios": [
+    {
+      "label": "native_fixture",
+      "k": 64,
+      "d": 2,
+      "overhead": "292",
+      "bits": 307.7111339258342,
+      "minDigest": 333,
+      "pass": true,
+      "maxQLog2": 123.90371130861139
+    },
+    {
+      "label": "native_fixture",
+      "k": 96,
+      "d": 2,
+      "overhead": "292",
+      "bits": 211.7111339258342,
+      "minDigest": 429,
+      "pass": true,
+      "maxQLog2": 123.90371130861139
+    },
+    {
+      "label": "native_fixture",
+      "k": 120,
+      "d": 2,
+      "overhead": "292",
+      "bits": 139.7111339258342,
+      "minDigest": 501,
+      "pass": true,
+      "maxQLog2": 123.90371130861139
+    },
+    {
+      "label": "native_fixture",
+      "k": 122,
+      "d": 2,
+      "overhead": "292",
+      "bits": 133.7111339258342,
+      "minDigest": 507,
+      "pass": true,
+      "maxQLog2": 123.90371130861139
+    },
+    {
+      "label": "native_fixture",
+      "k": 128,
+      "d": 2,
+      "overhead": "292",
+      "bits": 115.71113392583419,
+      "minDigest": 525,
+      "pass": false,
+      "maxQLog2": 123.90371130861139
+    },
+    {
+      "label": "lde_2^26_worst_injections",
+      "k": 64,
+      "d": 47,
+      "overhead": "54763333252",
+      "bits": 303.1565450613076,
+      "minDigest": 337,
+      "pass": true,
+      "maxQLog2": 122.38551502471884
+    },
+    {
+      "label": "lde_2^26_worst_injections",
+      "k": 96,
+      "d": 47,
+      "overhead": "54763333252",
+      "bits": 207.15654507415655,
+      "minDigest": 433,
+      "pass": true,
+      "maxQLog2": 122.38551502471884
+    },
+    {
+      "label": "lde_2^26_worst_injections",
+      "k": 120,
+      "d": 47,
+      "overhead": "54763333252",
+      "bits": 135.15654507415655,
+      "minDigest": 505,
+      "pass": true,
+      "maxQLog2": 122.38551502471884
+    },
+    {
+      "label": "lde_2^26_worst_injections",
+      "k": 122,
+      "d": 47,
+      "overhead": "54763333252",
+      "bits": 129.15654507415655,
+      "minDigest": 511,
+      "pass": true,
+      "maxQLog2": 122.38551502471884
+    },
+    {
+      "label": "lde_2^26_worst_injections",
+      "k": 128,
+      "d": 47,
+      "overhead": "54763333252",
+      "bits": 111.15654507415655,
+      "minDigest": 529,
+      "pass": false,
+      "maxQLog2": 122.38551502471884
+    },
+    {
+      "label": "babybear_2^27_ceiling_worst_injections",
+      "k": 64,
+      "d": 49,
+      "overhead": "113819340164",
+      "bits": 303.096424055014,
+      "minDigest": 337,
+      "pass": true,
+      "maxQLog2": 122.36547469390632
+    },
+    {
+      "label": "babybear_2^27_ceiling_worst_injections",
+      "k": 96,
+      "d": 49,
+      "overhead": "113819340164",
+      "bits": 207.09642408171896,
+      "minDigest": 433,
+      "pass": true,
+      "maxQLog2": 122.36547469390632
+    },
+    {
+      "label": "babybear_2^27_ceiling_worst_injections",
+      "k": 120,
+      "d": 49,
+      "overhead": "113819340164",
+      "bits": 135.09642408171896,
+      "minDigest": 505,
+      "pass": true,
+      "maxQLog2": 122.36547469390632
+    },
+    {
+      "label": "babybear_2^27_ceiling_worst_injections",
+      "k": 122,
+      "d": 49,
+      "overhead": "113819340164",
+      "bits": 129.09642408171896,
+      "minDigest": 511,
+      "pass": true,
+      "maxQLog2": 122.36547469390632
+    },
+    {
+      "label": "babybear_2^27_ceiling_worst_injections",
+      "k": 128,
+      "d": 49,
+      "overhead": "113819340164",
+      "bits": 111.09642408171896,
+      "minDigest": 529,
+      "pass": false,
+      "maxQLog2": 122.36547469390632
+    }
+  ],
+  "concreteSha512CollapsingProved": false,
+  "pq128Demonstrated": false,
+  "productionReady": false
+}

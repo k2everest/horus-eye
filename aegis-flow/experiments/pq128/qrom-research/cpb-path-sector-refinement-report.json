@@ -1,0 +1,75 @@
+{
+  "schema": "AEGIS_CPB_PATH_REFINEMENT_V1",
+  "local": {
+    "blocks": 24576,
+    "irrelevantCollisionGood": 628,
+    "complete": 3456,
+    "missing": 15984,
+    "ambiguous": 5136
+  },
+  "matrix": {
+    "matrixEntries": 4340,
+    "subsets": 1395
+  },
+  "scenarios": [
+    {
+      "k": 64,
+      "bits": 250.69264507794242,
+      "pass": true,
+      "absorbed": false,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 96,
+      "bits": 222.5849624957333,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 120,
+      "bits": 150.5849625007212,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 122,
+      "bits": 144.5849625007212,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 123,
+      "bits": 141.5849625007212,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 125,
+      "bits": 135.5849625007212,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 127,
+      "bits": 129.5849625007212,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    },
+    {
+      "k": 128,
+      "bits": 126.58496250072119,
+      "pass": false,
+      "absorbed": true,
+      "threshold": 127.52832083357372
+    }
+  ],
+  "constantAdvantageThreshold": 169.86165416690704,
+  "independentReviewPending": true,
+  "pq128Demonstrated": false
+}

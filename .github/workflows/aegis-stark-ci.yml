@@ -20,6 +20,22 @@ jobs:
           node-version: '24'
       - name: Test experimental SHA-512 bindings and conditional standalone FRI arithmetic
         run: node --test aegis-flow/experiments/pq128/*.test.mjs aegis-flow/experiments/pq128/fri/*.test.mjs aegis-flow/experiments/pq128/financial/*.test.mjs aegis-flow/experiments/pq128/constraints/*.test.mjs aegis-flow/experiments/pq128/quantitative/*.test.mjs aegis-flow/experiments/pq128/v4/*.test.mjs aegis-flow/experiments/pq128/native/backend.test.mjs
+      - name: Enforce non-lattice SLH-DSA-256f AND ML-DSA-87 research signer against downgrade and tamper
+        run: node --test aegis-flow/experiments/pq128/oqs/independent-signature-hedge.test.mjs
+      - name: Check isolated SHA512 proving and allocator benchmark scripts without expensive proving
+        run: |
+          bash -n aegis-flow/experiments/pq128/v4/run-one-sha512-highmem.sh
+          bash -n aegis-flow/experiments/pq128/v4/run-six-sha512-highmem.sh
+          bash -n aegis-flow/experiments/pq128/v4/benchmark-sha512-memory.sh
+          node --check aegis-flow/experiments/pq128/v4/run-financial-prefix-pilot.mjs
+      - name: Test honest financial-prefix capacity and two-term quantum-query budget
+        run: |
+          node --test aegis-flow/experiments/pq128/v4/financial-prefix-capacity.test.mjs aegis-flow/experiments/pq128/qrom-research/qrom-global-budget.test.mjs
+          node aegis-flow/experiments/pq128/qrom-research/qrom-global-budget.mjs > pq128-global-qrom-budget.json
+      - name: Export measured six-SHA512 capacity screen without publishing private witness
+        run: |
+          node aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs > pq128-six-sha512-memory-screen.json
+          node -e "const p=require('./pq128-six-sha512-memory-screen.json'); if(p.sha512_hash_calls!==6 || p.financial_gate_count<=1000000 || p.financial_relation_proved!==false || p.projection_is_rigorous_upper_bound!==false || p.pq128_demonstrated!==false)process.exit(1)"
       - name: Verify candidate BabyBear16 field algebra, canonical encoding, uniform sampling, measured RBR gate and V5 no-release policy
         run: node --test aegis-flow/experiments/pq128/v5/*.test.mjs
       - name: Export reproducible field comparison, certificate and commercial-release blockade
@@ -59,6 +75,10 @@ jobs:
         env:
           AEGIS_V4_ONE_CIRCUIT_INTEGRATION: '1'
         run: node --test --test-concurrency=1 aegis-flow/experiments/pq128/v4/single-transfer-circuit.test.mjs
+      - name: Derive first 1/8 real financial gate resource pilot without native proving
+        run: |
+          node aegis-flow/experiments/pq128/v4/run-financial-prefix-pilot.mjs --prepare 0.125 > pq128-financial-prefix-study.json
+          node -e "const d=require('./pq128-financial-prefix-study.json'); if(d.schema!=='AEGIS_FINANCIAL_PREFIX_PILOT_V1'||d.partial_gate_count<100000||d.full_gate_count<3000000||d.financial_six_sha512_proved!==false||d.memory.model_is_not_peak_memory_upper_bound!==true||d.pq128_demonstrated!==false)process.exit(1)"
       - name: Record finite query-model obligations without approving the complete protocol
         run: node aegis-flow/experiments/pq128/quantitative/demo.mjs > pq128-quantitative-research.json
       - name: Explore bounded parameter combinations under two explicit conditional targets
@@ -108,6 +128,9 @@ jobs:
             pq128-v5-field-certificate.json
             pq128-v5-field-comparison.json
             pq128-v5-release-blocked.json
+            pq128-six-sha512-memory-screen.json
+            pq128-global-qrom-budget.json
+            pq128-financial-prefix-study.json
           retention-days: 3
           if-no-files-found: error
 
@@ -141,6 +164,14 @@ jobs:
                   print(f'::error title=Plonky3 laboratory build::{diagnostic}', flush=True)
                   raise SystemExit(result.returncode)
           PY
+      - name: Cross-check native serialized multiproof against reversible selector and SHA512 word oracle
+        run: |
+          AEGIS_SYNTHETIC_MMCS_FIXTURE="$PWD/mmcs-synthetic.json" cargo test --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml native_postcard_pruned_multiproof_to_selector_fixture
+          node aegis-flow/experiments/pq128/qrom-research/native-mmcs-reversible-integration.mjs mmcs-synthetic.json
+      - name: Authenticate genuine native Postcard bytes through one reversible gate stream
+        run: |
+          AEGIS_SYNTHETIC_BYTE_CAP_FIXTURE="$PWD/mmcs-byte-cap.json" cargo test --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml native_small_postcard_byte_cap_fixture
+          node aegis-flow/experiments/pq128/qrom-research/native-mmcs-byte-cap-integration.mjs mmcs-byte-cap.json
       - name: Publish actual Plonky3 AIR round-by-round diagnostics (not QROM)
         run: |
           aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab security-report > aegis-v4-p3-rbr.json
@@ -199,39 +230,164 @@ jobs:
           retention-days: 3
 
 
-  # Deliberately isolated high-memory experiment; never enables consensus.
-  # A failed full-size prover is a research result, not a green PQ128 check.
-  plonky3-v4-full-sha512-research:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 5 }}
+  # PCS/FRI memory-lifetime refactor: isolated patch of crates.io p3-fri
+  # 0.8.0 only. Small native STARK proves AND verifies, adversarial failures
+  # remain failures. This does not approve the large financial circuit.
+  plonky3-v4-fri-memory-overlay:
     needs: [plonky3-v4-laboratory]
     runs-on: ubuntu-latest
-    timeout-minutes: 28
-    continue-on-error: true
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - uses: dtolnay/rust-toolchain@stable
+      - name: Validate structural FRI/PCS memory patch against native proof and verifier
+        run: |
+          bash -n aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh
+          node --check aegis-flow/experiments/pq128/v4/plonky3/scripts/prepare-fri-memory-overlay.mjs
+          bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aegis-p3-fri-memory-patch-source-manifest-${{ github.sha }}
+          path: work/pq128-fri-memory-patch-manifest.json
+          retention-days: 7
+          if-no-files-found: error
+
+  # Research-only exact p3-batch-stark + p3-fri early-drop experiment.
+  # The previous allocator and randomization-vector patches were measured
+  # and did not reduce a full SHA512 proof's RSS significantly.
+  plonky3-v4-early-drop-memory-overlay:
+    needs: [plonky3-v4-laboratory]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile isolated Plonky3 memory-lifetime overlay and reject adversarial proofs
+        run: |
+          bash -n aegis-flow/experiments/pq128/v4/plonky3/scripts/test-early-drop-memory-overlays.sh
+          node --check aegis-flow/experiments/pq128/v4/plonky3/scripts/prepare-early-drop-memory-overlays.mjs
+          bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-early-drop-memory-overlays.sh --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aegis-p3-early-drop-overlay-${{ github.sha }}
+          path: work/pq128-early-drop-patch-manifest.json
+          retention-days: 7
+          if-no-files-found: error
+
+  # Degree-16 is NOT supported by the pinned upstream Monty31 multiplier.
+  # Test against an isolated temporary source patch; never alter consensus
+  # dependencies, publish a fake PQ128 guarantee, or weaken normal CI.
+  plonky3-v4-babybear16-patched-spike:
+    needs: [plonky3-v4-laboratory]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile generic BabyBear16 P3 field only under a temporary checked patch
+        run: bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-babybear16-patched.sh
+
+  # Deliberately isolated high-memory experiment; never enables consensus.
+  # A failed full-size prover is a research result, not a green PQ128 check.
+  plonky3-v4-full-sha512-research:
+    if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.number == 5 || github.event.pull_request.number == 6) }}
+    needs: [plonky3-v4-laboratory]
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify and record real six-SHA512 public circuit geometry before costly proving
+        run: |
+          node --test aegis-flow/experiments/pq128/v4/financial-capacity-preflight.test.mjs
+          node aegis-flow/experiments/pq128/v4/financial-capacity-preflight.mjs
+      # Hosted ubuntu-latest runners have substantially less RAM than the
+      # 20 GiB measured native single SHA-512 and ~160 GiB estimated six-hash
+      # prover. Never run an OOM-prone proof just to make a PR CI red.
+      # Publish a machine-readable *not executed* resource verdict instead.
+      - name: Fail-closed RAM capacity gate for real SHA-512 proving
+        id: capacity
+        run: |
+          mkdir -p work
+          node --input-type=module <<'JS'
+          import {appendFileSync,writeFileSync} from 'node:fs';
+          import {publicSixSha512Capacity} from './aegis-flow/experiments/pq128/v4/financial-capacity-preflight.mjs';
+          import {readLinuxAvailableMemoryKiB,assessSixSha512Memory} from './aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs';
+          const host=readLinuxAvailableMemoryKiB();
+          const availableKiB=host.effectiveLimitKiB===null?
+            host.availableMemoryKiB:Math.min(host.availableMemoryKiB,host.effectiveLimitKiB);
+          // Only opt into one-SHA proving when a host can safely run the
+          // previously observed 20-GiB RSS process with meaningful headroom.
+          const oneShaMinimumKiB=48*1048576;
+          const oneShaEligible=availableKiB>=oneShaMinimumKiB;
+          const full=assessSixSha512Memory({
+            geometry:publicSixSha512Capacity(),...host});
+          const sixEligible=oneShaEligible&&full.sufficient_host_memory_screen;
+          const result={
+            schema:'AEGIS_PQ128_CI_REAL_SHA512_CAPACITY_GATE_V1',
+            available_kib:availableKiB,
+            one_sha512_minimum_kib:oneShaMinimumKiB,
+            single_sha512_real_prover_eligible:oneShaEligible,
+            six_sha512_real_prover_eligible:sixEligible,
+            six_sha512_screen_threshold_kib:full.screening_threshold_kib,
+            no_proof_was_executed_by_this_gate:true,
+            insufficient_host_is_not_cryptographic_failure:true,
+            quantum_128_bit_soundness_proved:false,
+            full_six_sha512_proof_verified:false,
+            pq128_demonstrated:false,
+            production_ready:false,
+          };
+          writeFileSync('work/ci-sha512-capacity.json',
+            JSON.stringify(result,null,2)+'\n');
+          appendFileSync(process.env.GITHUB_OUTPUT,
+            'one_sha512='+oneShaEligible+'\nfull_six_sha512='+sixEligible+'\n');
+          console.log('AEGIS_CI_SHA512_CAPACITY_GATE='+JSON.stringify(result));
+          JS
       - name: Compile actual Plonky3 LogUp proof engine
+        if: ${{ steps.capacity.outputs.one_sha512 == 'true' }}
         run: |
           cargo generate-lockfile --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
-          cargo build --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
+          RUSTFLAGS='-C target-cpu=native' cargo build --locked --release --features parallel-sha512-research --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
       - name: Prove a complete SHA-512 compression with real Plonky3 LogUp before full six-hash proof
+        if: ${{ steps.capacity.outputs.one_sha512 == 'true' }}
         env:
           AEGIS_V4_P3_INTEGRATION: '1'
+          RAYON_NUM_THREADS: '2'
           AEGIS_V4_P3_PROFILE: '1'
+          AEGIS_SHA512_PROFILE_ARTIFACT: ${{ github.workspace }}/work/sha512-one-prover-profile.json
           AEGIS_V4_P3_BINARY: ${{ github.workspace }}/aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab
         run: |
-          /usr/bin/time -v timeout --signal=TERM --kill-after=30s 300s node --test aegis-flow/experiments/pq128/v4/sha512-wired-native.integration.test.mjs
+          mkdir -p work
+          /usr/bin/time -v timeout --signal=TERM --kill-after=30s 360s node --test aegis-flow/experiments/pq128/v4/sha512-wired-native.integration.test.mjs
       - name: Attempt complete 1-in-1-out six-SHA512 proof under hard resource budget
+        if: ${{ steps.capacity.outputs.full_six_sha512 == 'true' }}
         env:
           AEGIS_V4_FULL_WIRED_SHA512: '1'
+          RAYON_NUM_THREADS: '2'
           AEGIS_V4_P3_PROFILE: '1'
           AEGIS_V4_P3_BINARY: ${{ github.workspace }}/aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: |
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 1200s node --test --test-concurrency=1 aegis-flow/experiments/pq128/v4/full-single-transfer.integration.test.mjs
+      - name: Preserve public host-eligibility evidence and any real SHA512 prover profile
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-one-sha512-prover-profile-${{ github.sha }}
+          path: |
+            work/ci-sha512-capacity.json
+            work/sha512-one-prover-profile.json
+          retention-days: 7
+          if-no-files-found: warn
 
 
   liboqs-interoperability-laboratory:
@@ -247,6 +403,8 @@ jobs:
           python-version: '3.12'
       - name: Build the checksum-pinned minimal liboqs laboratory helper
         run: python3 aegis-flow/experiments/pq128/oqs/build.py
+      - name: Require genuine ML-KEM-1024 and HQC-5 hybrid KEM agreement and tamper tests
+        run: work/oqs/bin/aegis-hybrid-kem-lab
       - name: Test strict public-key formats and private subprocess boundaries
         run: node --test aegis-flow/experiments/pq128/oqs/backend.test.mjs
       - name: Require genuine C and Node signature and KEM interoperability

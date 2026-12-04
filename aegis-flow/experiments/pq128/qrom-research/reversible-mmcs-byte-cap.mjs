@@ -1,6 +1,6 @@
 import {compilePostcardWindow} from './reversible-postcard-window.mjs';
 import {compileCursorStep,nestedPostcardPlan} from './reversible-mmcs-cursor.mjs';
-import {compileNestedCircuit,nestedGates} from './reversible-mmcs-nested.mjs';
+import {compileNestedCircuit,compileVariableSiblingCircuit,nestedGates} from './reversible-mmcs-nested.mjs';
 import {compileDigestCap,digestCapGates,createNodeOracle} from './reversible-mmcs-digest-cap.mjs';
 import {sha512Schedule} from './reversible-sha512.mjs';
 import {sha512BitGates} from './reversible-sha512-bits.mjs';
@@ -31,11 +31,12 @@ export function createLeafOracle(elements){
  return {oracle,scratchSize};
 }
 
-export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts=16}){
+export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts=16,variableSiblings=false}){
  if(!Number.isInteger(queries)||queries<1||queries>8||!Array.isArray(widths)||!Array.isArray(heights)||widths.length!==heights.length||
    !heights.every(h=>Number.isInteger(h)&&h>=capHeight&&h<=logTall)||!heights.includes(logTall))throw Error('BYTE_CAP_GEOMETRY');
  const plan=nestedPostcardPlan(widths,queries,siblingCount,salts);
- const parser=compileNestedCircuit(capacity,plan,{u64:compilePostcardWindow('u64'),babybear:compilePostcardWindow('babybear')},compileCursorStep);
+ const decoders={u64:compilePostcardWindow('u64'),babybear:compilePostcardWindow('babybear')};
+ const parser=variableSiblings?compileVariableSiblingCircuit(capacity,plan,decoders,compileCursorStep,siblingCount):compileNestedCircuit(capacity,plan,decoders,compileCursorStep);
  const levels=[...new Set(heights.map(h=>logTall-h))].sort((a,b)=>a-b);
  const cap=compileDigestCap({logTall,capHeight,slots:queries,compactSlots:siblingCount,injectionLevels:levels.slice(1)});
  const node=createNodeOracle(sha512Schedule('AEGIS_V4_P3_NODE_SHA512_V2\0'.length+128),sha512BitGates);
@@ -66,7 +67,8 @@ export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,
    }
    rawGroups.push(groups);
  }
- cap.count.forEach((w,i)=>{if((siblingCount>>i)&1)copy.push(['X',cm[w]]);});
+ if(variableSiblings)link(field.get('siblings.len').slice(0,cap.count.length),cap.count.map(w=>cm[w]));
+ else cap.count.forEach((w,i)=>{if((siblingCount>>i)&1)copy.push(['X',cm[w]]);});
  for(let i=0;i<siblingCount;i++)for(let j=0;j<8;j++)link(field.get('siblings.'+i+'.'+j),cap.compact[i].slice(64*j,64*j+64).map(w=>cm[w]));
  roots.forEach((r,i)=>link(r,cap.cap[i].map(w=>cm[w])));
  const scratchSize=Math.max(node.scratchSize,...leafCalls.map(c=>c.h.scratchSize)),scratch=next;next+=scratchSize;
@@ -84,7 +86,7 @@ export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,
    valid=and(valid,or(not(same),equal(rawGroups[i][g],rawGroups[j][g])));
  }
  return {capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts,bytes,length,indices,roots,verdict,parser,cap,pm,cm,parserCopy,copy,leafCalls,node,scratch,finish,valid,wireCount:next,ancillaCount:next-inputEnd,
-  fixedPublicShape:true,fullNativeAcceptanceEquivalence:false,quantumCpbProved:false,pq128Demonstrated:false};
+  fixedPublicShape:!variableSiblings,variableSiblingCount:variableSiblings,fullNativeAcceptanceEquivalence:false,quantumCpbProved:false,pq128Demonstrated:false};
 }
 export function* nativeByteCapGates(c){
  const map=(g,m)=>[g[0],...g.slice(1).map(w=>m[w])];

@@ -202,11 +202,18 @@ fn native_small_postcard_byte_cap_fixture(){
     assert_eq!(postcard::to_allocvec(&one).unwrap(),one.to_unique_u32().to_le_bytes());
     assert_eq!(F::into_u64_stream([one]).into_iter().next().unwrap(),one.to_unique_u32() as u64);
     let roots:Vec<_>=(0..2).map(|i|hex::encode(cap[i].iter().flat_map(|w|w.to_le_bytes()).collect::<Vec<u8>>())).collect();
+    let other_indices=[0usize,1];
+    let (other_rows,other_proof)=mmcs.open_multi_batch(&other_indices,&data);
+    assert!(mmcs.verify_multi_batch(&cap,&dims,&other_indices,&other_rows,&other_proof).is_ok());
+    let other_wire=postcard::to_allocvec(&(&other_rows,&other_proof)).unwrap();
+    assert_ne!(proof.1.sibling_hashes.len(),other_proof.1.sibling_hashes.len());
     if let Ok(path)=std::env::var("AEGIS_SYNTHETIC_BYTE_CAP_FIXTURE"){
         std::fs::write(path,serde_json::to_vec(&serde_json::json!({
             "schema":"AEGIS_NATIVE_SMALL_BYTE_CAP_V1","wire":hex::encode(wire),
             "indices":indices,"roots":roots,"widths":[1,2],"heights":[2,1],
             "log_tall":2,"cap_height":1,"sibling_count":proof.1.sibling_hashes.len(),
+            "other_wire":hex::encode(other_wire),"other_indices":other_indices,
+            "other_sibling_count":other_proof.1.sibling_hashes.len(),
             "pq128_demonstrated":false
         })).unwrap()).unwrap();
     }

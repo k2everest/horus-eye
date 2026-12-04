@@ -31,17 +31,19 @@ export function createLeafOracle(elements){
  return {oracle,scratchSize};
 }
 
-export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts=16,variableSiblings=false}){
+export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts=16,variableSiblings=false,extractPosition=null}){
  if(!Number.isInteger(queries)||queries<1||queries>8||!Array.isArray(widths)||!Array.isArray(heights)||widths.length!==heights.length||
    !heights.every(h=>Number.isInteger(h)&&h>=capHeight&&h<=logTall)||!heights.includes(logTall))throw Error('BYTE_CAP_GEOMETRY');
  const plan=nestedPostcardPlan(widths,queries,siblingCount,salts);
  const decoders={u64:compilePostcardWindow('u64'),babybear:compilePostcardWindow('babybear')};
  const parser=variableSiblings?compileVariableSiblingCircuit(capacity,plan,decoders,compileCursorStep,siblingCount):compileNestedCircuit(capacity,plan,decoders,compileCursorStep);
  const levels=[...new Set(heights.map(h=>logTall-h))].sort((a,b)=>a-b);
- const cap=compileDigestCap({logTall,capHeight,slots:queries,compactSlots:siblingCount,injectionLevels:levels.slice(1)});
+ const cap=compileDigestCap({logTall,capHeight,slots:queries,compactSlots:siblingCount,injectionLevels:levels.slice(1),extractPosition});
  const node=createNodeOracle(sha512Schedule('AEGIS_V4_P3_NODE_SHA512_V2\0'.length+128),sha512BitGates);
  let next=0;const reg=n=>Array.from({length:n},()=>next++),z=()=>next++;
  const bytes=reg(capacity*8),length=reg(parser.addrBits),indices=Array.from({length:queries},()=>reg(logTall)),roots=Array.from({length:2**capHeight},()=>reg(512)),verdict=z();
+ const extraction=extractPosition?{found:z(),raw:reg(widths.reduce((n,w,i)=>n+(logTall-heights[i]===extractPosition.level?(w+salts)*32:0),0)),path:cap.pathOut.map(p=>({level:p.level,index:p.index,kind:p.kind,left:reg(512),right:reg(512)}))}:null;
+ const output=[verdict,...(extraction?[extraction.found,...extraction.raw,...extraction.path.flatMap(p=>[...p.left,...p.right])]:[])];
  const inputEnd=next;
  const pm=reg(parser.wireCount),cm=reg(cap.wireCount);
  const field=new Map(parser.fields.map(f=>[f.label,f.wires.map(w=>pm[w])]));
@@ -85,7 +87,23 @@ export function compileNativeByteCap({capacity,logTall,capHeight,queries,widths,
    const same=equal(indices[i].slice(levels[g]),indices[j].slice(levels[g]));
    valid=and(valid,or(not(same),equal(rawGroups[i][g],rawGroups[j][g])));
  }
- return {capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts,bytes,length,indices,roots,verdict,parser,cap,pm,cm,parserCopy,copy,leafCalls,node,scratch,finish,valid,wireCount:next,ancillaCount:next-inputEnd,
+ const outputCopy=[['CX',valid,verdict]];
+ if(extraction){
+   const found=and(valid,cm[cap.foundOut]);
+   outputCopy.push(['CX',found,extraction.found]);
+   const group=levels.indexOf(extractPosition.level);
+   let seen=zero;
+   for(let i=0;i<queries;i++){
+     const matches=indices[i].slice(extractPosition.level).reduce((a,w,b)=>and(a,((extractPosition.index>>b)&1)?w:not(w)),one);
+     const choose=and(found,and(matches,not(seen)));seen=or(seen,matches);
+     extraction.raw.forEach((w,j)=>outputCopy.push(['CCX',choose,rawGroups[i][group][j],w]));
+   }
+   extraction.path.forEach((p,i)=>{
+     p.left.forEach((w,j)=>outputCopy.push(['CCX',found,cm[cap.pathOut[i].left[j]],w]));
+     p.right.forEach((w,j)=>outputCopy.push(['CCX',found,cm[cap.pathOut[i].right[j]],w]));
+   });
+ }
+ return {capacity,logTall,capHeight,queries,widths,heights,siblingCount,salts,bytes,length,indices,roots,verdict,output,extraction,outputCopy,parser,cap,pm,cm,parserCopy,copy,leafCalls,node,scratch,finish,valid,wireCount:next,ancillaCount:next-inputEnd,
   fixedPublicShape:!variableSiblings,variableSiblingCount:variableSiblings,fullNativeAcceptanceEquivalence:false,quantumCpbProved:false,pq128Demonstrated:false};
 }
 export function* nativeByteCapGates(c){
@@ -99,7 +117,7 @@ export function* nativeByteCapGates(c){
  const virtualNode=function*(a,b,d,s){yield* c.node.oracle(a,b,d,s);};
  const capMap=w=>w<c.cap.wireCount?c.cm[w]:c.scratch+w-c.cap.wireCount;
  for(const g of digestCapGates(c.cap,virtualNode,c.cap.wireCount))yield [g[0],...g.slice(1).map(capMap)];
- yield* c.finish;yield ['CX',c.valid,c.verdict];
+ yield* c.finish;yield* c.outputCopy;
  for(let i=c.finish.length-1;i>=0;i--)yield c.finish[i];
  for(const g of digestCapGates(c.cap,virtualNode,c.cap.wireCount))yield [g[0],...g.slice(1).map(capMap)];
  for(let i=c.leafCalls.length-1;i>=0;i--){const x=c.leafCalls[i];yield* x.h.oracle(x.raw,x.digest,c.scratch);}
@@ -119,7 +137,10 @@ export function runNativeByteCap(c,wire,indices,roots,target=0){
  for(const [op,a,d,e] of nativeByteCapGates(c)){
    if(op==='X')b[a]^=1;else if(op==='CX')b[d]^=b[a];else if(op==='CCX')b[e]^=b[a]&b[d];else throw Error('BYTE_CAP_GATE');gates++;
  }
- const out=b[c.verdict];b[c.verdict]=target;
+ const out=b[c.verdict];
+ const extract=c.extraction?{found:!!b[c.extraction.found],raw:readBytes(c.extraction.raw),path:c.extraction.path.map(p=>({level:p.level,index:p.index,kind:p.kind,left:readBytes(p.left),right:readBytes(p.right)}))}:null;
+ function readBytes(wires){return Uint8Array.from({length:wires.length/8},(_,i)=>wires.slice(i*8,i*8+8).reduce((a,w,j)=>a|(b[w]<<j),0));}
+ c.output.forEach(w=>b[w]=initial[w]);
  if(b.some((x,i)=>x!==initial[i]))throw Error('BYTE_CAP_DIRTY');
- return {out,gates,wires:c.wireCount,cleanWorkspace:true,quantumCpbProved:false,pq128Demonstrated:false};
+ return {out,extract,gates,wires:c.wireCount,cleanWorkspace:true,quantumCpbProved:false,pq128Demonstrated:false};
 }

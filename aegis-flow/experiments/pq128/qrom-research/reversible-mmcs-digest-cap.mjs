@@ -1,5 +1,5 @@
 // Research-only normalized digest routing and cap verifier. No security certification.
-export function compileDigestCap({logTall,capHeight,slots,injectionLevels=[],compactSlots,routeOnly=false}){
+export function compileDigestCap({logTall,capHeight,slots,injectionLevels=[],compactSlots,routeOnly=false,extractPosition=null}){
  const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
  if(!int(logTall,1,5)||!int(capHeight,0,logTall)||!int(slots,1,8))throw Error('CAP_GEOMETRY');
  const depth=logTall-capHeight;
@@ -9,6 +9,18 @@ export function compileDigestCap({logTall,capHeight,slots,injectionLevels=[],com
  let next=0;const reg=n=>Array.from({length:n},()=>next++),z=()=>next++;
  const countBits=Math.max(1,Math.ceil(Math.log2(maximum+1)));
  const levels=[0,...injectionLevels.slice().sort((a,b)=>a-b)];
+ if(extractPosition!==null&&(routeOnly||!levels.includes(extractPosition.level)||
+    !int(extractPosition.index,0,2**(logTall-extractPosition.level)-1)))throw Error('EXTRACT_POSITION');
+ const target=extractPosition;
+ const pathLayout=[];
+ if(target){
+   if(target.level>0)pathLayout.push({level:target.level,index:target.index,kind:'inject'});
+   for(let l=target.level+1;l<=depth;l++){
+     const index=target.index>>(l-target.level);
+     pathLayout.push({level:l,index,kind:'merge'});
+     if(levels.includes(l))pathLayout.push({level:l,index,kind:'inject'});
+   }
+ }
  const queries=Array.from({length:slots},()=>({active:z(),index:reg(logTall),groups:levels.map(level=>({level,digest:reg(512)}))}));
  const count=reg(countBits),compact=Array.from({length:compactSlots},()=>reg(512));
  const cap=routeOnly?[]:Array.from({length:2**capHeight},()=>reg(512));
@@ -17,7 +29,9 @@ export function compileDigestCap({logTall,capHeight,slots,injectionLevels=[],com
  const positions=[];
  for(let l=0;l<depth;l++)for(let j=0;j<2**(logTall-l);j++)positions.push({level:l,index:j});
  const routedOut=routeOnly?positions.map(p=>({...p,digest:reg(512)})):[];
- const output=[validOut,...routedOut.flatMap(p=>p.digest)];
+ const foundOut=target?z():null;
+ const pathOut=pathLayout.map(p=>({...p,left:reg(512),right:reg(512)}));
+ const output=[validOut,...routedOut.flatMap(p=>p.digest),...(target?[foundOut,...pathOut.flatMap(p=>[...p.left,...p.right])]:[])];
  const outputEnd=next;
  const segments=[];let pending=[];
  const emit=(...g)=>pending.push(g);
@@ -64,7 +78,9 @@ export function compileDigestCap({logTall,capHeight,slots,injectionLevels=[],com
    for(let i=0;i<slots;i++)checks.push(or(not(m[i]),equal(d,queries[i].groups[group].digest)));
    return d;
  };
- const hash=(left,right)=>{
+ const pathInputs=[];
+ const hash=(left,right,meta)=>{
+   if(target&&pathLayout.some(p=>p.level===meta.level&&p.index===meta.index&&p.kind===meta.kind))pathInputs.push({ ...meta,left,right });
    flush();const digest=reg(512);segments.push({kind:'hash',left,right,digest});return digest;
  };
  if(!routeOnly){
@@ -80,16 +96,27 @@ export function compileDigestCap({logTall,capHeight,slots,injectionLevels=[],com
      });
      offset+=nodes.length;
      nodes=occ[l+1].map((_,j)=>{
-       const merged=hash(children[2*j],children[2*j+1]);
-       return levels.includes(l+1)?hash(merged,select(l+1,j)):merged;
+       const merged=hash(children[2*j],children[2*j+1],{level:l+1,index:j,kind:'merge'});
+       return levels.includes(l+1)?hash(merged,select(l+1,j),{level:l+1,index:j,kind:'inject'}):merged;
      });
    }
    for(let j=0;j<nodes.length;j++)checks.push(or(not(occ[depth][j]),equal(nodes[j],cap[j])));
  }
- const valid=all(checks);flush();
+ const valid=all(checks);
+ const found=target?and(valid,occ[target.level][target.index]):null;
+ flush();
  const copy=[['CX',valid,validOut]];
  for(let i=0;i<routedOut.length;i++)for(let b=0;b<512;b++)copy.push(['CCX',valid,routed[i][b],routedOut[i].digest[b]]);
- return {logTall,capHeight,slots,compactSlots,levels,queries,count,compact,cap,output,validOut,routedOut,
+ if(target){
+   if(pathInputs.length!==pathOut.length)throw Error('PATH_LAYOUT');
+   copy.push(['CX',found,foundOut]);
+   pathOut.forEach((p,i)=>{
+     const s=pathInputs[i];if(p.level!==s.level||p.index!==s.index||p.kind!==s.kind)throw Error('PATH_ORDER');
+     p.left.forEach((w,j)=>copy.push(['CCX',found,s.left[j],w]));
+     p.right.forEach((w,j)=>copy.push(['CCX',found,s.right[j],w]));
+   });
+ }
+ return {logTall,capHeight,slots,compactSlots,levels,queries,count,compact,cap,output,validOut,routedOut,foundOut,pathOut,extractPosition:target,
   segments,copy,wireCount:next,ancillaCount:next-outputEnd,inputEnd,
   hashInvocations:segments.filter(s=>s.kind==='hash').length,
   normalized_digest_inputs:true,native_parser_composed:false,quantum_cpb_proved:false,pq128_demonstrated:false};

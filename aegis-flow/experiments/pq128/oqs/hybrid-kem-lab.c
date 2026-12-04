@@ -27,14 +27,16 @@ static int combine(const part *a,const part *b,const uint8_t *sa,const uint8_t *
  if(!ctx)return 0;
  if(EVP_DigestInit_ex(ctx,EVP_shake256(),NULL)!=1)goto fail;
  if(EVP_DigestUpdate(ctx,domain,sizeof(domain))!=1)goto fail;
- if(EVP_DigestUpdate(ctx,sa,32)!=1)goto fail; if(EVP_DigestUpdate(ctx,sb,32)!=1)goto fail;
+ if(EVP_DigestUpdate(ctx,sa,32)!=1)goto fail;
+    if(EVP_DigestUpdate(ctx,sb,32)!=1)goto fail;
  const part *ps[]={a,b};
  for(size_t i=0;i<2;i++){
    const part *p=ps[i]; const uint8_t *fields[]={p->pk,p->ct};
    size_t lens[]={p->k->length_public_key,p->k->length_ciphertext};
    for(size_t j=0;j<2;j++){ if(!fields[j] || lens[j]>UINT32_MAX){goto fail;}
     uint32_t n=(uint32_t)lens[j]; uint8_t len[]={n>>24,n>>16,n>>8,n};
-    if(EVP_DigestUpdate(ctx,len,4)!=1)goto fail; if(EVP_DigestUpdate(ctx,fields[j],lens[j])!=1)goto fail; }
+    if(EVP_DigestUpdate(ctx,len,4)!=1)goto fail;
+    if(EVP_DigestUpdate(ctx,fields[j],lens[j])!=1)goto fail; }
  }
  if(EVP_DigestFinalXOF(ctx,out,32)!=1)goto fail;
  EVP_MD_CTX_free(ctx);return 1;

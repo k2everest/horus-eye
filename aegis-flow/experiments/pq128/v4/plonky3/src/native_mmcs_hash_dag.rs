@@ -96,7 +96,7 @@ fn native_mmcs_fixed_shape_hash_dag_and_shared_positions(){
                 salted.extend(rows[i].iter().copied());
                 salted.extend(proof.0[i].iter().copied());
             }
-            let words:Vec<_>=F::into_u64_stream(salted).collect();
+            let words:Vec<_>=F::into_u64_stream(salted).into_iter().collect();
             let matches:Vec<_>=log.iter().enumerate().filter(|(_,e)|
                 e.domain==LEAF && e.words==words).map(|(i,_)|i).collect();
             assert_eq!(matches.len(),1,"exact salted leaf group at index {index}");

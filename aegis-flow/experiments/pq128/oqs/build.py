@@ -257,10 +257,10 @@ def main():
                    env=environment, check=True)
     hybrid = run / 'aegis-hybrid-kem-lab'
     subprocess.run([gcc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-fstack-protector-strong', '-D_FORTIFY_SOURCE=2', '-Wl,-z,relro,-z,now',
                     '-I', str(install / 'include'), str(HERE / 'hybrid-kem-lab.c'),
                     str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-lcrypto', '-o', str(hybrid)],
                    env=environment, check=True)
-    os.replace(hybrid, OUTPUT / 'bin/aegis-hybrid-kem-lab')
     metadata = subprocess.run([str(staged_helper), 'metadata'], input=b'', capture_output=True,
                               env=environment, check=True, timeout=10)
     if metadata.stderr or json.loads(metadata.stdout) != EXPECTED_METADATA:
@@ -278,6 +278,7 @@ def main():
     }
     helper = OUTPUT / HELPER_RELATIVE
     helper.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(hybrid, helper.parent / 'aegis-hybrid-kem-lab')
     os.replace(staged_helper, helper)
     atomic_json(OUTPUT / 'manifest.json', result)
     print(json.dumps(result, indent=2))

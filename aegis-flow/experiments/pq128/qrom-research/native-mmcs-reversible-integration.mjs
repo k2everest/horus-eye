@@ -1,6 +1,7 @@
 // Consume only a CI-generated synthetic fixture from the pinned native test.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {compileFrontier,runFrontier,decodeFrontier} from './reversible-mmcs-frontier.mjs';
 import {compilePositionSelector,runBasis} from './reversible-mmcs-selector.mjs';
 import {sha512Schedule,runSha512Oracle,wordHex} from './reversible-sha512.mjs';
 const x=JSON.parse(readFileSync(process.argv[2],'utf8'));
@@ -34,3 +35,17 @@ assert.deepEqual(runBasis(c,result,true),b);
 console.log(JSON.stringify({synthetic_native_queries:queries.length,hash_invocations_recomputed:hashCount,
   selector_ancillas_clean:true,native_serialization_parser_reversible:false,
   sha512_bit_gate_netlist_complete:false,quantum_cpb_proved:false,pq128_demonstrated:false}));
+
+// Verify the circuit-derived compact rank against the actual upstream
+// restored authentication paths and native pruned sibling sequence.
+const frontierCircuit=compileFrontier({logTall:6,capHeight:3,slots:queries.length});
+const frontier=decodeFrontier(frontierCircuit,runFrontier(frontierCircuit,queries.map(q=>({active:true,index:q.query}))));
+assert.equal(frontier.count,x.pruned_siblings.length);
+for(const p of frontier.boundary){
+ const candidates=queries.filter(q=>((q.query>>p.level)^1)===p.index);
+ assert.ok(candidates.length>0);
+ for(const q of candidates)assert.equal(q.siblings[p.level],x.pruned_siblings[p.rank]);
+}
+console.log(JSON.stringify({native_frontier_count:frontier.count,
+ native_frontier_order_checked:true,hash_routing_reversible_complete:false,
+ quantum_cpb_proved:false,pq128_demonstrated:false}));

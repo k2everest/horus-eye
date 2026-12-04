@@ -163,7 +163,9 @@ fn native_postcard_pruned_multiproof_to_selector_fixture(){
         // Target matrix is the 16-row matrix, with a fixed one-element row.
         let answer:Vec<u8>=F::into_u64_stream(decoded_rows[i][2].iter().copied())
             .into_iter().flat_map(|w|w.to_le_bytes()).collect();
-        fixture.push(serde_json::json!({"query":indices[i],"answer":hex::encode(answer),"hashes":entries}));
+        let siblings:Vec<_>=path.siblings.iter().map(|d|hex::encode(
+            d.iter().flat_map(|w|w.to_le_bytes()).collect::<Vec<u8>>())).collect();
+        fixture.push(serde_json::json!({"query":indices[i],"answer":hex::encode(answer),"hashes":entries,"siblings":siblings}));
     }
     let mut bad=decoded_proof.clone();
     bad.1.sibling_hashes[0][0]^=1;
@@ -173,6 +175,7 @@ fn native_postcard_pruned_multiproof_to_selector_fixture(){
         std::fs::write(path,serde_json::to_vec(&serde_json::json!({
             "schema":"AEGIS_SYNTHETIC_NATIVE_MMCS_V1",
             "postcard_bytes":hex::encode(wire),"queries":fixture,
+            "pruned_siblings":pruned.sibling_hashes.iter().map(|d|hex::encode(d.iter().flat_map(|w|w.to_le_bytes()).collect::<Vec<u8>>())).collect::<Vec<_>>(),
             "quantum_cpb_proved":false,"pq128_demonstrated":false
         })).unwrap()).unwrap();
     }

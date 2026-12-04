@@ -180,3 +180,34 @@ fn native_postcard_pruned_multiproof_to_selector_fixture(){
         })).unwrap()).unwrap();
     }
 }
+
+#[test]
+fn native_small_postcard_byte_cap_fixture(){
+    use p3_field::PrimeField32;
+    let mmcs=Mmcs::new(FH::new(Sha512Words(LEAF)),Compress::new(Sha512Words(NODE)),
+        1,StdRng::seed_from_u64(1703));
+    let dims=[Dimensions{width:1,height:4},Dimensions{width:2,height:2}];
+    let matrices:Vec<_>=dims.iter().enumerate().map(|(i,d)|
+        RowMajorMatrix::new((0..d.width*d.height).map(|j|
+            F::from_u32((1+i*100+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
+    let (cap,data)=mmcs.commit(matrices);
+    let indices=[0usize,2];
+    let (rows,proof)=mmcs.open_multi_batch(&indices,&data);
+    assert!(mmcs.verify_multi_batch(&cap,&dims,&indices,&rows,&proof).is_ok());
+    let wire=postcard::to_allocvec(&(&rows,&proof)).unwrap();
+    // Binary Postcard and RawDataSerializable use the SAME unique
+    // Montgomery representation, which differs from canonical for 1.
+    let one=F::ONE;
+    assert_ne!(one.to_unique_u32(),one.as_canonical_u32());
+    assert_eq!(postcard::to_allocvec(&one).unwrap(),one.to_unique_u32().to_le_bytes());
+    assert_eq!(F::into_u64_stream([one]).into_iter().next().unwrap(),one.to_unique_u32() as u64);
+    let roots:Vec<_>=(0..2).map(|i|hex::encode(cap[i].iter().flat_map(|w|w.to_le_bytes()).collect::<Vec<u8>>())).collect();
+    if let Ok(path)=std::env::var("AEGIS_SYNTHETIC_BYTE_CAP_FIXTURE"){
+        std::fs::write(path,serde_json::to_vec(&serde_json::json!({
+            "schema":"AEGIS_NATIVE_SMALL_BYTE_CAP_V1","wire":hex::encode(wire),
+            "indices":indices,"roots":roots,"widths":[1,2],"heights":[2,1],
+            "log_tall":2,"cap_height":1,"sibling_count":proof.1.sibling_hashes.len(),
+            "pq128_demonstrated":false
+        })).unwrap()).unwrap();
+    }
+}

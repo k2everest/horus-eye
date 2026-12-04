@@ -168,6 +168,10 @@ jobs:
         run: |
           AEGIS_SYNTHETIC_MMCS_FIXTURE="$PWD/mmcs-synthetic.json" cargo test --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml native_postcard_pruned_multiproof_to_selector_fixture
           node aegis-flow/experiments/pq128/qrom-research/native-mmcs-reversible-integration.mjs mmcs-synthetic.json
+      - name: Authenticate genuine native Postcard bytes through one reversible gate stream
+        run: |
+          AEGIS_SYNTHETIC_BYTE_CAP_FIXTURE="$PWD/mmcs-byte-cap.json" cargo test --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml native_small_postcard_byte_cap_fixture
+          node aegis-flow/experiments/pq128/qrom-research/native-mmcs-byte-cap-integration.mjs mmcs-byte-cap.json
       - name: Publish actual Plonky3 AIR round-by-round diagnostics (not QROM)
         run: |
           aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab security-report > aegis-v4-p3-rbr.json

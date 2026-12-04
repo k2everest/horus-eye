@@ -109,3 +109,71 @@ fn native_mmcs_fixed_shape_hash_dag_and_shared_positions(){
         previous=Some(rows);
     }
 }
+
+#[test]
+fn native_postcard_pruned_multiproof_to_selector_fixture(){
+    use p3_merkle_tree::MerkleTreeMmcs;
+    use serde::{Serialize,de::DeserializeOwned};
+    fn roundtrip<T:Serialize+DeserializeOwned>(x:&T)->T{
+        let bytes=postcard::to_allocvec(x).unwrap();
+        let decoded:T=postcard::from_bytes(&bytes).unwrap();
+        assert_eq!(bytes,postcard::to_allocvec(&decoded).unwrap());
+        decoded
+    }
+    let events=Arc::new(Mutex::new(Vec::new()));
+    let audited=Audited::new(
+        SerializingHasher::new(Observer{domain:LEAF,events:events.clone()}),
+        CompressionFunctionFromHasher::new(Observer{domain:NODE,events:events.clone()}),
+        3,StdRng::seed_from_u64(1702));
+    let dims=[Dimensions{width:2,height:64},Dimensions{width:3,height:32},
+        Dimensions{width:1,height:16}];
+    let matrices:Vec<_>=dims.iter().enumerate().map(|(i,d)|
+        RowMajorMatrix::new((0..d.width*d.height).map(|j|
+            F::from_u32((1+i*1000+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
+    let (cap,data)=audited.commit(matrices);
+    let indices=[11usize,8,23,11,63];
+    let (rows,proof)=audited.open_multi_batch(&indices,&data);
+    // Serialize the exact upstream MultiProof and its accompanying rows;
+    // no invented binary format. Indices and dimensions remain verifier-owned.
+    let wire=postcard::to_allocvec(&(&rows,&proof)).unwrap();
+    let (decoded_rows,decoded_proof)=roundtrip(&(rows,proof));
+    assert!(audited.verify_multi_batch(&cap,&dims,&indices,&decoded_rows,&decoded_proof).is_ok());
+    let (salts,pruned)=&decoded_proof;
+    let salted_dims:Vec<_>=dims.iter().map(|d|Dimensions{width:d.width+SALT_ELEMS,height:d.height}).collect();
+    let salted:Vec<Vec<Vec<F>>>=decoded_rows.iter().zip(salts).map(|(batch,s)|
+        batch.iter().zip(s).map(|(r,t)|r.iter().chain(t).copied().collect()).collect()).collect();
+    let inner=MerkleTreeMmcs::<F,u64,FH,Compress,2,8>::new(
+        FH::new(Sha512Words(LEAF)),Compress::new(Sha512Words(NODE)),3);
+    let paths=inner.restore_and_recompute_paths(&salted_dims,&indices,&salted,pruned).unwrap();
+    let mut fixture=Vec::new();
+    for (i,path) in paths.iter().enumerate(){
+        assert_eq!(path.leaf_index,indices[i]);
+        let proof=(salts[i].clone(),path.siblings.clone());
+        events.lock().unwrap().clear();
+        assert!(audited.verify_batch(&cap,&dims,indices[i],
+            BatchOpeningRef::new(&decoded_rows[i],&proof)).is_ok());
+        let log=events.lock().unwrap().clone();
+        assert!(log.iter().all(|e|e.digest==independent_digest(e)));
+        let entries:Vec<_>=log.iter().map(|e|{
+            let mut bytes=e.domain.to_vec();
+            bytes.extend(e.words.iter().flat_map(|w|w.to_le_bytes()));
+            let digest:Vec<u8>=e.digest.iter().flat_map(|w|w.to_le_bytes()).collect();
+            serde_json::json!({"message":hex::encode(bytes),"digest":hex::encode(digest)})
+        }).collect();
+        // Target matrix is the 16-row matrix, with a fixed one-element row.
+        let answer:Vec<u8>=F::into_u64_stream(decoded_rows[i][2].iter().copied())
+            .into_iter().flat_map(|w|w.to_le_bytes()).collect();
+        fixture.push(serde_json::json!({"query":indices[i],"answer":hex::encode(answer),"hashes":entries}));
+    }
+    let mut bad=decoded_proof.clone();
+    bad.1.sibling_hashes[0][0]^=1;
+    assert!(audited.verify_multi_batch(&cap,&dims,&indices,&decoded_rows,&bad).is_err());
+    // Synthetic data only; no real wallet witness or private trace exported.
+    if let Ok(path)=std::env::var("AEGIS_SYNTHETIC_MMCS_FIXTURE"){
+        std::fs::write(path,serde_json::to_vec(&serde_json::json!({
+            "schema":"AEGIS_SYNTHETIC_NATIVE_MMCS_V1",
+            "postcard_bytes":hex::encode(wire),"queries":fixture,
+            "quantum_cpb_proved":false,"pq128_demonstrated":false
+        })).unwrap()).unwrap();
+    }
+}

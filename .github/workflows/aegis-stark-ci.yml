@@ -164,6 +164,10 @@ jobs:
                   print(f'::error title=Plonky3 laboratory build::{diagnostic}', flush=True)
                   raise SystemExit(result.returncode)
           PY
+      - name: Cross-check native serialized multiproof against reversible selector and SHA512 word oracle
+        run: |
+          AEGIS_SYNTHETIC_MMCS_FIXTURE="$PWD/mmcs-synthetic.json" cargo test --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml native_postcard_pruned_multiproof_to_selector_fixture
+          node aegis-flow/experiments/pq128/qrom-research/native-mmcs-reversible-integration.mjs mmcs-synthetic.json
       - name: Publish actual Plonky3 AIR round-by-round diagnostics (not QROM)
         run: |
           aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab security-report > aegis-v4-p3-rbr.json

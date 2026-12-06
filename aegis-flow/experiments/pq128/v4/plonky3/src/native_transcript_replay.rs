@@ -23,6 +23,34 @@ fn coeffs(value:&E)->Vec<u32>{
     let basis: &[F]=<E as BasedVectorSpace<F>>::as_basis_coefficients_slice(value);
     basis.iter().map(|f|f.as_canonical_u32()).collect()
 }
+// Evaluate the exact pinned verifier's Horner fold, including all native
+// lookup constraints in their actual verifier-owned order.
+pub(crate) fn native_ali_fold(air:&WiredAir,lookups:&[p3_lookup::Lookup<F>],
+    main:&[E],main_next:&[E],prep:&[E],prep_next:&[E],
+    perm:&[E],perm_next:&[E],challenges:&[E],terminals:&[E],
+    selectors:[E;3],rho:E)->E{
+    use p3_air::RowWindow;
+    use p3_matrix::{dense::RowMajorMatrixView,stack::VerticalPair};
+    use p3_batch_stark::folder::VerifierConstraintFolderWithLookups;
+    use p3_uni_stark::VerifierConstraintFolder;
+    use p3_lookup::LookupProtocol;
+    let public=air.public_values();
+    let preprocessed=VerticalPair::new(RowMajorMatrixView::new_row(prep),RowMajorMatrixView::new_row(prep_next));
+    let mut folder=VerifierConstraintFolderWithLookups::<SC>{
+        inner:VerifierConstraintFolder{
+            main:VerticalPair::new(RowMajorMatrixView::new_row(main),RowMajorMatrixView::new_row(main_next)),
+            preprocessed,
+            preprocessed_window:RowWindow::from_two_rows(prep,prep_next),
+            periodic_values:&[],public_values:&public,
+            is_first_row:selectors[0],is_last_row:selectors[1],is_transition:selectors[2],
+            alpha:rho,accumulator:E::ZERO,
+        },
+        permutation:VerticalPair::new(RowMajorMatrixView::new_row(perm),RowMajorMatrixView::new_row(perm_next)),
+        permutation_challenges:challenges,permutation_values:terminals,
+    };
+    LogUpGadget::new().eval_air_and_lookups(air,&mut folder,lookups);
+    folder.inner.accumulator
+}
 fn params()->FriParameters<()> {
     FriParameters{
         log_blowup:LOG_BLOWUP,log_final_poly_len:0,max_log_arity:1,
@@ -58,7 +86,7 @@ pub(crate) fn replay_verified(
     let lookup_gadget=LogUpGadget::new();
     // Replaying a previously accepted proof: every typed transcript result
     // must succeed. A disagreement is a hard audit rejection.
-    let _lookup_challenges=batch.lookup_phase(
+    let lookup_challenges=batch.lookup_phase(
         &common.lookups,&lookup_gadget,proof.lookup_pow_witness
     ).map_err(|_|())?;
     let terminal_values:Vec<E>=proof.lookup_terminals.iter().flatten()
@@ -70,9 +98,9 @@ pub(crate) fn replay_verified(
     let zeta=batch.ood_phase(proof.ood_pow_witness).map_err(|_|())?;
     // This is the ACTUAL helper called inside verify_batch, with the
     // symbolic quotient sizing from the same compiled AIR.
-    let lookups=Lookups::<F>::from_air::<E,_>(air);
+    let lookups=common.lookups.first().ok_or(())?;
     let log_q=get_log_num_quotient_chunks::<F,E,_,_>(
-        air,AirLayout::from_air::<F>(air),air.rows(),&lookups,
+        air,AirLayout::from_air::<F>(air),air.rows(),lookups,
         replay_cfg.is_zk(),&lookup_gadget);
     let (mut claims,quotient_domains,preprocessed_index)=
         commitments_with_opening_points(
@@ -80,6 +108,49 @@ pub(crate) fn replay_verified(
             &proof.commitments,&proof.opened_values,common,&proof.degree_bits,
             &[PREP_WIDTH],[log_q].as_slice(),
         ).map_err(|_|())?;
+    // Evaluate ALI/OOD independently of the transcript, using actual
+    // packed lookup layout and bus-offset challenges returned by the driver.
+    use p3_commit::{Pcs as _,PolynomialSpace};
+    use p3_batch_stark::symbolic::{get_constraint_layout,get_symbolic_constraints};
+    let domain=replay_cfg.pcs().natural_domain_for_degree(air.rows());
+    if domain.vanishing_poly_at_point(zeta)==E::ZERO{return Err(());}
+    let sels=domain.selectors_at_point(zeta);
+    let opened=&proof.opened_values.instances[0];
+    let ov=&opened.base_opened_values;
+    let recompose=|v:&[E]|->Result<Vec<E>,()>{
+        if v.len()!= (lookups.len()+1)*EXT_DIM{return Err(());}
+        v.chunks_exact(EXT_DIM).map(|c|E::from_ext_basis_coefficients(c).ok_or(())).collect()
+    };
+    let p_local=recompose(&opened.permutation_local)?;
+    let p_next=recompose(&opened.permutation_next)?;
+    let pre=ov.preprocessed_local().ok_or(())?;
+    let fold=native_ali_fold(air,lookups,&ov.trace_local,&[E::ZERO;GATE_WIDTH],
+        pre,&[E::ZERO;PREP_WIDTH],&p_local,&p_next,&lookup_challenges[0],
+        &terminal_values,[sels.is_first_row,sels.is_last_row,sels.is_transition],rho);
+    let quotient=p3_uni_stark::recompose_quotient_from_chunks::<SC>(&quotient_domains[0],&ov.quotient_chunks,zeta);
+    if fold*sels.inv_vanishing!=quotient{return Err(());}
+    let layout=AirLayout::from_air::<F>(air);
+    let count=get_constraint_layout::<F,E,_,_>(air,layout,lookups,&lookup_gadget).total_constraints();
+    let (base_c,ext_c)=get_symbolic_constraints::<F,E,_,_>(air,layout,lookups,&lookup_gadget);
+    let full_degree=base_c.iter().map(|c|c.degree_multiple_with_transition(1))
+        .chain(ext_c.iter().map(|c|c.degree_multiple_with_transition(1))).max().ok_or(())?;
+    let n=air.rows();
+    let c=quotient_domains[0].len();
+    let trace_cap=2*n-1;
+    let folded_degree=full_degree.checked_mul(trace_cap).ok_or(())?;
+    let recomposed_degree=(c+1).checked_mul(n).ok_or(())?-1;
+    let identity_degree=folded_degree.max(n.checked_add(recomposed_degree).ok_or(())?);
+    let ali_ood_audit=json!({
+        "native_fold_replay_matches_quotient":true,
+        "actual_lookup_columns":lookups.len(),"constraint_count":count,
+        "rho_root_bound":count.saturating_sub(1),
+        "actual_lookup_challenges":lookup_challenges[0].iter().map(coeffs).collect::<Vec<_>>(),
+        "trace_rows":n,"quotient_chunks":c,"full_symbolic_degree_multiple":full_degree,
+        "folded_degree_upper":folded_degree,"recomposed_degree_upper":recomposed_degree,
+        "ood_identity_degree_upper":identity_degree,
+        "fold_at_zeta":coeffs(&fold),"quotient_at_zeta":coeffs(&quotient),
+        "full_polynomial_extraction_proved":false,"rrbr_knowledge_proved":false
+    });
     // Reproduce the exact HidingFriPcs::verify_with_preprocessing
     // augmentation of each point with random-codeword values, including
     // the public preprocessing exemption.
@@ -232,6 +303,7 @@ pub(crate) fn replay_verified(
     let events=challenger.events();
     let export=json!({
         "schema":"AEGIS_VERIFIER_TYPED_TRANSCRIPT_REPLAY_V1",
+        "ali_ood_audit":ali_ood_audit,
         "mmcs_cpb_inventory":mmcs_cpb_inventory,
         "replay_driver":"p3_batch_stark::BatchVerifierTranscript + p3_fri::PcsVerifierTranscript + p3_fri::VerifierTranscript",
         "rho_basis":coeffs(&rho),

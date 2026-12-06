@@ -8,6 +8,8 @@ mod wired_r1cs;
 mod audit_challenger;
 mod native_transcript_replay;
 #[cfg(test)]
+mod rrbr_ali_polynomial;
+#[cfg(test)]
 mod native_mmcs_hash_dag;
 // Research-only field reference; never linked into production prover/verifier.
 #[cfg(test)]

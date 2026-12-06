@@ -1279,3 +1279,73 @@ fn rrbr_first_lookup_knowledge_state_native_gate_relation(){
     assert!(!rrbr_lookup_state(&air,&trace,alpha,beta));
     assert!(!rrbr_original_relation(&air,&rrbr_extract_wire_witness(&air,&trace).unwrap()));
 }
+
+ 
+// Reference to the pinned native LogUp additive fraction and accumulator
+// identities. Requires full original execution-domain trace + permutation,
+// not samples of a masked LDE. A pole is a separate bad challenge,
+// even for keys of multiplicity zero.
+#[cfg(test)]
+fn rrbr_logup_permutation_implies_state(air:&WiredAir,trace:&[[u8;2]],permutation:&[[crate::E;2]],
+    alpha:crate::E,beta:crate::E,terminal:crate::E)->bool{
+    use crate::E;
+    if rrbr_trace_obligations(air,trace).is_none()||permutation.len()!=trace.len()||
+       permutation.is_empty()||terminal!=E::ZERO||permutation[0][0]!=E::ZERO{return false;}
+    let lift=|x:u32|E::from(F::from_u32(x));
+    for (i,&[a,b]) in trace.iter().enumerate(){
+        let c=air.program_row(i);
+        let active=c[..4].iter().sum::<u32>();
+        let z=match air.program.gates.get(i).map(|g|g.op){
+            Some(1)=>a&b,Some(2)=>a^b,Some(3)=>1-a,Some(4)|None=>0,_=>return false};
+        let table=z+(1-active as u8)*a;
+        let keys=[(c[4],a),(c[5],b),(c[6],z),(c[6],table)];
+        let mult=[lift(active),lift(active),lift(active),-lift(c[7])];
+        let den=keys.map(|(id,bit)|alpha-beta*lift(id)-lift(bit as u32));
+        if den.contains(&E::ZERO){return false;}
+        // U*f=V exactly as native compute_combined_sum_terms, including
+        // inactive rows and all zero-multiplicity denominator factors.
+        let u=den.iter().copied().product::<E>();
+        let v=(0..4).map(|j|mult[j]*(0..4).filter(|&k|k!=j).map(|k|den[k]).product::<E>()).sum::<E>();
+        let [acc,frac]=permutation[i];
+        if u*frac!=v{return false;}
+        let next=if i+1==trace.len(){terminal}else{permutation[i+1][0]};
+        if next!=acc+frac{return false;}
+    }
+    rrbr_lookup_state(air,trace,alpha,beta)
+}
+#[test]
+fn rrbr_native_logup_fraction_terminal_and_pole_bridge(){
+    use crate::E;
+    use p3_lookup::LookupProtocol;
+    let air=WiredAir::new(PublicProgram::from_parts(vec![
+        Gate{op:1,a:1,b:1,z:2},Gate{op:2,a:2,b:0,z:3},Gate{op:4,a:3,b:1,z:0}],4));
+    let lookups=Lookups::<F>::from_air::<E,_>(&air);
+    assert_eq!(lookups.len(),1);
+    assert_eq!(lookups[0].elements.len(),4);
+    assert!(lookups[0].flags.iter().flatten().next().is_none());
+    let alpha=E::from(F::from_u32(101));let beta=E::from(F::from_u32(7));
+    let mut trace=vec![[0u8;2];air.rows()];
+    trace[0]=[1,1];trace[1]=[1,0];trace[2]=[1,1];
+    trace[3]=[0,0];trace[4]=[1,0];
+    let prep=<WiredAir as BaseAir<F>>::preprocessed_trace(&air);
+    let generate=|t:&[[u8;2]]|{
+        let main=RowMajorMatrix::new(t.iter().flat_map(|r|r.iter().map(|&b|F::from_u32(b as u32))).collect(),2);
+        let (p,terminal)=LogUpGadget::new().generate_permutation(&main,&prep,&air.public_values(),&lookups,&[alpha,beta]);
+        let rows:Vec<[E;2]>=p.values.chunks_exact(2).map(|r|[r[0],r[1]]).collect();
+        (rows,terminal.unwrap().0)
+    };
+    let (p,term)=generate(&trace);
+    assert_eq!(term,E::ZERO);
+    assert!(rrbr_logup_permutation_implies_state(&air,&trace,&p,alpha,beta,term));
+    let mut bad=p.clone();bad[0][1]+=E::ONE;
+    assert!(!rrbr_logup_permutation_implies_state(&air,&trace,&bad,alpha,beta,term));
+    let mut bad=p.clone();bad[air.rows()-1][0]+=E::ONE;
+    assert!(!rrbr_logup_permutation_implies_state(&air,&trace,&bad,alpha,beta,term));
+    assert!(!rrbr_logup_permutation_implies_state(&air,&trace,&p,alpha,beta,E::ONE));
+    // A padding key (0,0) may have multiplicity zero and still be a pole.
+    assert!(!rrbr_logup_permutation_implies_state(&air,&trace,&p,E::ZERO,beta,term));
+    trace[1][0]=0;
+    let (p,term)=generate(&trace);
+    assert_ne!(term,E::ZERO);
+    assert!(!rrbr_logup_permutation_implies_state(&air,&trace,&p,alpha,beta,term));
+}

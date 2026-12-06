@@ -8,7 +8,7 @@ use p3_batch_stark::{
     verifier::commitments_with_opening_points,
     symbolic::get_log_num_quotient_chunks,
 };
-use p3_field::{BasedVectorSpace,PrimeField32,PrimeCharacteristicRing,Field,TwoAdicField};
+use p3_field::{BasedVectorSpace,PrimeField32,PrimeCharacteristicRing,Field,TwoAdicField,ExtensionField};
 use p3_fri::{FriParameters,FriShape,PcsShape,PcsVerifierTranscript};
 use p3_fri::VerifierTranscript as FriVerifierTranscript;
 use p3_lookup::{Lookups,logup::LogUpGadget};
@@ -259,6 +259,59 @@ pub(crate) fn replay_verified(
             }
         }
     }
+    // Independently replay the exact DEEP combination on authenticated
+    // native rows. Compare columnwise vs factorized dot products. Export
+    // only counts, not witness-dependent reduced-opening values.
+    let input=&proof.opening_proof.1.input_openings;
+    if input.len()!=claims.len(){return Err(());}
+    let mut checked=0usize;
+    for (qi,&index) in indices.iter().enumerate(){
+        let mut offsets=BTreeMap::<usize,usize>::new();
+        let mut direct=BTreeMap::<usize,E>::new();
+        let mut factored=BTreeMap::<usize,E>::new();
+        for (ci,claim) in claims.iter().enumerate(){
+            let rows=input[ci].opened_values.get(qi).ok_or(())?;
+            if rows.len()!=claim.matrices.len(){return Err(());}
+            for (mi,matrix) in claim.matrices.iter().enumerate(){
+                let h=matrix.domain.size().ilog2() as usize+LOG_BLOWUP;
+                let reduced=index>>(global_height-h);
+                let rev=reduced.reverse_bits()>>(usize::BITS as usize-h);
+                let x=E::from(F::GENERATOR*F::two_adic_generator(h).exp_u64(rev as u64));
+                let row=&rows[mi];
+                for point in &matrix.points{
+                    if row.len()!=point.values.len()||point.point==x{return Err(());}
+                    let off=offsets.entry(h).or_default();
+                    let mut power=gamma.exp_u64(*off as u64);
+                    let inv=(point.point-x).inverse();
+                    let mut a=E::ZERO;
+                    let mut b=E::ZERO;
+                    for (&y,&v) in point.values.iter().zip(row.iter()){
+                        *direct.entry(h).or_default()+=power*(y-E::from(v))*inv;
+                        a+=power*y;b+=power*E::from(v);
+                        power*=gamma;
+                        checked=checked.checked_add(1).ok_or(())?;
+                    }
+                    *factored.entry(h).or_default()+=(a-b)*inv;
+                    *off=off.checked_add(row.len()).ok_or(())?;
+                }
+            }
+        }
+        if offsets!=ladder||direct!=factored{return Err(());}
+        // Native constant-height case requires zero, not merely a
+        // degree-zero polynomial. This is checked in open_inputs.
+        if direct.get(&LOG_BLOWUP).is_some_and(|v|*v!=E::ZERO){return Err(());}
+    }
+    let max_ladder=ladder.values().copied().max().ok_or(())?;
+    let deep_batch_audit=json!({
+        "schema":"AEGIS_NATIVE_DEEP_BATCH_AUDIT_V1",
+        "actual_polynomial_terms_by_height":ladder,
+        "max_ladder":max_ladder,"gamma_root_bound":max_ladder.saturating_sub(1),
+        "authenticated_query_column_terms_checked":checked,
+        "columnwise_equals_factored":true,
+        "native_fri_fold_equivalence_proved":false,
+        "fixed_decoded_polynomials_assumed":true,
+        "rrbr_knowledge_proved":false,"pq128_demonstrated":false
+    });
     // Count authenticated row slots, distinct projected indices and
     // commitments directly from the accepted typed verifier schedule.
     // These are NOT counts of quantum rewinding experiments.
@@ -304,6 +357,7 @@ pub(crate) fn replay_verified(
     let export=json!({
         "schema":"AEGIS_VERIFIER_TYPED_TRANSCRIPT_REPLAY_V1",
         "ali_ood_audit":ali_ood_audit,
+        "deep_batch_audit":deep_batch_audit,
         "mmcs_cpb_inventory":mmcs_cpb_inventory,
         "replay_driver":"p3_batch_stark::BatchVerifierTranscript + p3_fri::PcsVerifierTranscript + p3_fri::VerifierTranscript",
         "rho_basis":coeffs(&rho),

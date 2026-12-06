@@ -1202,3 +1202,80 @@ mod tests{
         assert!(run.unwrap_or(true));
     }
 }
+
+ 
+// Exact first knowledge reduction for the Boolean wire relation. Input is
+// the full ORIGINAL trace on the trusted execution domain, NOT LDE samples,
+// randomized codewords, or a proof-controlled partial opening.
+#[cfg(test)]
+fn rrbr_trace_obligations(air:&WiredAir,trace:&[[u8;2]])->Option<(Vec<u8>,std::collections::BTreeMap<(u32,u8),i64>)>{
+    let p=&air.program;
+    if trace.len()!=p.rows||trace.iter().flatten().any(|&b|b>1){return None;}
+    let mut wire=vec![None;p.wire_count];
+    let mut diff=std::collections::BTreeMap::<(u32,u8),i64>::new();
+    for (i,&[a,b]) in trace.iter().enumerate(){
+        if let Some(g)=p.gates.get(i){
+            let z=match g.op{1=>a&b,2=>a^b,3=>1-a,4=>{if a!=b{return None;}0},_=>return None};
+            for key in [(g.a,a),(g.b,b),(g.z,z)]{*diff.entry(key).or_default()+=1;}
+            if g.op!=4{
+                if wire[g.z as usize].replace(z).is_some(){return None;}
+                *diff.entry((g.z,z)).or_default()-=i64::from(p.use_counts[g.z as usize]);
+            }
+        }else{
+            if b!=0{return None;}
+            if let Some(&id)=p.input_wires.get(i-p.gates.len()){
+                if (id==0&&a!=0)||(id==1&&a!=1)||wire[id as usize].replace(a).is_some(){return None;}
+                *diff.entry((id,a)).or_default()-=i64::from(p.use_counts[id as usize]);
+            }
+        }
+    }
+    diff.retain(|_,n|*n!=0);
+    Some((wire.into_iter().collect::<Option<Vec<_>>>()?,diff))
+}
+#[cfg(test)]
+fn rrbr_original_relation(air:&WiredAir,w:&[u8])->bool{
+    let p=&air.program;
+    w.len()==p.wire_count&&w.iter().all(|&b|b<=1)&&w[0]==0&&w[1]==1&&p.gates.iter().all(|g|{
+        let a=w[g.a as usize];let b=w[g.b as usize];let z=w[g.z as usize];
+        match g.op{1=>z==(a&b),2=>z==(a^b),3=>z==1-a,4=>a==b&&z==0,_=>false}
+    })
+}
+#[cfg(test)]
+fn rrbr_lookup_state(air:&WiredAir,trace:&[[u8;2]],alpha:crate::E,beta:crate::E)->bool{
+    use p3_field::{Field,PrimeCharacteristicRing};
+    let Some((_,diff))=rrbr_trace_obligations(air,trace) else{return false;};
+    let mut sum=crate::E::ZERO;
+    for ((id,bit),count) in diff{
+        // Native LogUp combines (wire_id,bit) as beta*id+bit.
+        let den=alpha-beta*crate::E::from(F::from_u32(id))-crate::E::from(F::from_u32(bit as u32));
+        if den==crate::E::ZERO{return false;}
+        let m=crate::E::from(F::from_u32(count.unsigned_abs() as u32));
+        if count>0{sum+=m*den.inverse();}else{sum-=m*den.inverse();}
+    }
+    sum==crate::E::ZERO
+}
+#[cfg(test)]
+fn rrbr_extract_wire_witness(air:&WiredAir,trace:&[[u8;2]])->Option<Vec<u8>>{
+    rrbr_trace_obligations(air,trace).map(|(w,_)|w)
+}
+#[test]
+fn rrbr_first_lookup_knowledge_state_native_gate_relation(){
+    use p3_field::PrimeCharacteristicRing;
+    let air=WiredAir::new(PublicProgram::from_parts(vec![
+        Gate{op:1,a:1,b:1,z:2},Gate{op:2,a:2,b:0,z:3},Gate{op:4,a:3,b:1,z:0}],4));
+    let good=[0u8,1,1,1];
+    assert!(rrbr_original_relation(&air,&good));
+    let mut trace=vec![[0u8;2];air.rows()];
+    trace[0]=[1,1];trace[1]=[1,0];trace[2]=[1,1];
+    trace[3]=[0,0];trace[4]=[1,0];
+    let (w,diff)=rrbr_trace_obligations(&air,&trace).unwrap();
+    assert_eq!(w,good);assert!(diff.is_empty());
+    let alpha=crate::E::from(F::from_u32(101));let beta=crate::E::from(F::from_u32(7));
+    assert!(rrbr_lookup_state(&air,&trace,alpha,beta));
+    assert!(rrbr_original_relation(&air,&rrbr_extract_wire_witness(&air,&trace).unwrap()));
+    // Corrupt a read while preserving its row-local Boolean gate equation.
+    trace[1][0]=0;
+    assert!(!rrbr_trace_obligations(&air,&trace).unwrap().1.is_empty());
+    assert!(!rrbr_lookup_state(&air,&trace,alpha,beta));
+    assert!(!rrbr_original_relation(&air,&rrbr_extract_wire_witness(&air,&trace).unwrap()));
+}

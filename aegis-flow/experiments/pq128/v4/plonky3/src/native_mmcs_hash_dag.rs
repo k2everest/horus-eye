@@ -218,3 +218,152 @@ fn native_small_postcard_byte_cap_fixture(){
         })).unwrap()).unwrap();
     }
 }
+
+ 
+// Database-only classical MultiExtract reference for native power-of-two
+// salted MMCS. No prover data, opening bytes, RNG or hash queries in extraction.
+// Kept in the research test module to avoid exposing private witness material.
+type ExtractProof=(Vec<Vec<Vec<F>>>,p3_merkle_tree::PrunedMerklePaths<u64,8>);
+#[derive(Clone,Debug,PartialEq,Eq)]
+struct ExtractedRow { rows:Vec<Vec<F>>, salts:Vec<Vec<F>>, siblings:Vec<D> }
+#[derive(Clone)]
+struct ExtractedCap { rows:std::collections::BTreeMap<usize,ExtractedRow>, depth:usize }
+struct ExtractRequest<'a>{cap:Vec<D>,dims:&'a [Dimensions]}
+ 
+fn database_preimage<'a>(db:&'a [Event],domain:&[u8],digest:D,words:usize)->Option<&'a Event>{
+    db.iter().filter(|e|e.domain==domain&&e.digest==digest&&e.words.len()==words)
+        .min_by(|a,b|a.words.cmp(&b.words))
+}
+fn decode_salted_group(db:&[Event],digest:D,dims:&[Dimensions],height:usize,
+    rows:&mut [Vec<F>],salts:&mut [Vec<F>])->Option<()> {
+    let group:Vec<_>=dims.iter().enumerate().filter(|(_,d)|d.height==height).collect();
+    let count=group.iter().try_fold(0usize,|n,(_,d)|n.checked_add(d.width)?.checked_add(SALT_ELEMS))?;
+    if count==0{return None;}
+    let e=database_preimage(db,LEAF,digest,count.div_ceil(2))?;
+    let bytes:Vec<u8>=e.words.iter().flat_map(|w|w.to_le_bytes()).collect();
+    if bytes[count*4..].iter().any(|&b|b!=0){return None;}
+    let mut f=Vec::with_capacity(count);
+    for v in bytes[..count*4].chunks_exact(4){
+        f.push(postcard::from_bytes::<F>(v).ok()?);
+    }
+    let mut at=0;
+    for (i,d) in group{
+        rows[i]=f[at..at+d.width].to_vec();at+=d.width;
+        salts[i]=f[at..at+SALT_ELEMS].to_vec();at+=SALT_ELEMS;
+    }
+    Some(())
+}
+fn extract_native_position(db:&[Event],req:&ExtractRequest<'_>,index:usize,depth:usize,max:usize)->Option<ExtractedRow>{
+    let mut row=ExtractedRow{rows:vec![vec![];req.dims.len()],salts:vec![vec![];req.dims.len()],siblings:vec![[0;8];depth]};
+    let mut digest=*req.cap.get(index>>depth)?;
+    for l in (0..=depth).rev(){
+        let height=max>>l;
+        let has_group=req.dims.iter().any(|d|d.height==height);
+        if l==0{
+            decode_salted_group(db,digest,req.dims,height,&mut row.rows,&mut row.salts)?;
+        }else{
+            if has_group{
+                let e=database_preimage(db,NODE,digest,16)?;
+                let group_digest:D=e.words[8..16].try_into().ok()?;
+                decode_salted_group(db,group_digest,req.dims,height,&mut row.rows,&mut row.salts)?;
+                digest=e.words[..8].try_into().ok()?;
+            }
+            let e=database_preimage(db,NODE,digest,16)?;
+            let bit=(index>>(l-1))&1;
+            row.siblings[l-1]=e.words[8*(1-bit)..8*(2-bit)].try_into().ok()?;
+            digest=e.words[8*bit..8*(bit+1)].try_into().ok()?;
+        }
+    }
+    if row.rows.iter().zip(req.dims).any(|(r,d)|r.len()!=d.width){return None;}
+    Some(row)
+}
+fn native_multi_extract(db:&[Event],requests:&[ExtractRequest<'_>])->Result<Vec<ExtractedCap>,()>{
+    // Research capacity guard. Deterministic even on an incomplete/colliding
+    // database: conflicting input records are not a function and rejected.
+    let mut seen=std::collections::BTreeMap::new();
+    for e in db{
+        let key=(e.domain,e.words.clone());
+        if let Some(old)=seen.insert(key,e.digest){if old!=e.digest{return Err(());}}
+    }
+    requests.iter().map(|req|{
+        let max=req.dims.iter().map(|d|d.height).max().ok_or(())?;
+        if !max.is_power_of_two()||max>4096||!req.cap.len().is_power_of_two()||req.cap.len()>max{return Err(());}
+        let depth=(max/req.cap.len()).ilog2() as usize;
+        if req.dims.iter().any(|d|!d.height.is_power_of_two()||d.height<req.cap.len()||d.width==0||d.width>4096){return Err(());}
+        let rows=(0..max).filter_map(|i|extract_native_position(db,req,i,depth,max).map(|r|(i,r))).collect();
+        Ok(ExtractedCap{rows,depth})
+    }).collect()
+}
+fn native_extracted_open(td:&ExtractedCap,indices:&[usize])->Result<(Vec<Vec<Vec<F>>>,ExtractProof),()>{
+    // Oracle-free Open: preserve caller order, including duplicate indices.
+    let rows:Vec<_>=indices.iter().map(|i|td.rows.get(i).map(|r|r.rows.clone()).ok_or(())).collect::<Result<_,_>>()?;
+    let salts:Vec<_>=indices.iter().map(|i|td.rows.get(i).map(|r|r.salts.clone()).ok_or(())).collect::<Result<_,_>>()?;
+    let mut frontier:std::collections::BTreeMap<usize,usize>=indices.iter().map(|&i|(i,i)).collect();
+    let mut sibling_hashes=Vec::new();
+    for l in 0..td.depth{
+        let mut parents=std::collections::BTreeMap::new();
+        for (&node,&representative) in &frontier{
+            if !frontier.contains_key(&(node^1)){
+                sibling_hashes.push(td.rows[&representative].siblings[l]);
+            }
+            parents.entry(node>>1).or_insert(representative);
+        }
+        frontier=parents;
+    }
+    Ok((rows,(salts,p3_merkle_tree::PrunedMerklePaths{sibling_hashes})))
+}
+ 
+#[test]
+fn native_multi_extract_check_open_across_base_and_extension_caps(){
+    use p3_field::BasedVectorSpace;
+    use p3_commit::ExtensionMmcs;
+    use crate::E;
+    let events=Arc::new(Mutex::new(Vec::new()));
+    let make=|seed|Audited::new(
+        SerializingHasher::new(Observer{domain:LEAF,events:events.clone()}),
+        CompressionFunctionFromHasher::new(Observer{domain:NODE,events:events.clone()}),
+        1,StdRng::seed_from_u64(seed));
+    let base=make(1810);
+    let dims=[Dimensions{width:1,height:8},Dimensions{width:2,height:4},Dimensions{width:3,height:8}];
+    let mats:Vec<_>=dims.iter().enumerate().map(|(i,d)|RowMajorMatrix::new(
+        (0..d.width*d.height).map(|j|F::from_u32((1+100*i+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
+    // Five independently salted base commitments, representative of the
+    // five PCS input families. These are synthetic, not a full financial proof.
+    let committed:Vec<_>=(0..5).map(|_|base.commit(mats.clone())).collect();
+    let ext=ExtensionMmcs::<F,E,_>::new(make(1811));
+    let edims=[Dimensions{width:2,height:4}];
+    let flatdims=[Dimensions{width:2*crate::EXT_DIM,height:4}];
+    let emat=RowMajorMatrix::new((0..8).map(|j|E::reconstitute_from_base(
+        (0..crate::EXT_DIM).map(|i|F::from_u32((j*crate::EXT_DIM+i+1) as u32)).collect()
+    ).into_iter().next().unwrap()).collect::<Vec<_>>(),2);
+    let (ecap,edata)=ext.commit(vec![emat]);
+    let db=events.lock().unwrap().clone();
+    assert!(db.iter().all(|e|e.digest==independent_digest(e)));
+    let mut req:Vec<_>=committed.iter().map(|(cap,_)|ExtractRequest{
+        cap:(0..cap.num_roots()).map(|i|cap[i]).collect(),dims:&dims}).collect();
+    req.push(ExtractRequest{cap:(0..ecap.num_roots()).map(|i|ecap[i]).collect(),dims:&flatdims});
+    let extracted=native_multi_extract(&db,&req).unwrap();
+    assert_eq!(extracted.len(),6);
+    for (i,(cap,data)) in committed.iter().enumerate(){
+        assert_eq!(extracted[i].rows.len(),8);
+        for indices in [vec![],vec![0],vec![3,1,3,7],(0..8).collect()]{
+            let (rows,pf)=native_extracted_open(&extracted[i],&indices).unwrap();
+            assert_eq!((rows.clone(),pf.clone()),base.open_multi_batch(&indices,data));
+            assert!(base.verify_multi_batch(cap,&dims,&indices,&rows,&pf).is_ok());
+        }
+    }
+    for indices in [vec![0],vec![3,0,3,2],(0..4).collect()]{
+        let (rows,pf)=native_extracted_open(&extracted[5],&indices).unwrap();
+        let erows:Vec<Vec<Vec<E>>>=rows.into_iter().map(|r|r.into_iter().map(E::reconstitute_from_base).collect()).collect();
+        assert_eq!((erows.clone(),pf.clone()),ext.open_multi_batch(&indices,&edata));
+        assert!(ext.verify_multi_batch(&ecap,&edims,&indices,&erows,&pf).is_ok());
+    }
+    // Missing preimage: extraction returns only the supported domain.
+    let empty=native_multi_extract(&[],&req).unwrap();
+    assert!(empty.iter().all(|t|t.rows.is_empty()));
+    assert!(native_extracted_open(&empty[0],&[0]).is_err());
+    assert!(native_extracted_open(&empty[0],&[]).is_ok());
+    let (rows,mut pf)=native_extracted_open(&extracted[0],&[0]).unwrap();
+    pf.1.sibling_hashes[0][0]^=1;
+    assert!(base.verify_multi_batch(&committed[0].0,&dims,&[0],&rows,&pf).is_err());
+}

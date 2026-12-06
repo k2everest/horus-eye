@@ -188,9 +188,51 @@ pub(crate) fn replay_verified(
             }
         }
     }
+    // Count authenticated row slots, distinct projected indices and
+    // commitments directly from the accepted typed verifier schedule.
+    // These are NOT counts of quantum rewinding experiments.
+    let mut mmcs_rows=Vec::new();
+    let mut row_slots=0usize;
+    let mut distinct_rows=0usize;
+    for (ci,claim) in claims.iter().enumerate(){
+        let h=claim.matrices.iter().map(|m|m.domain.size().ilog2() as usize+LOG_BLOWUP).max().ok_or(())?;
+        let unique:std::collections::BTreeSet<_>=indices.iter().map(|&q|q>>(global_height-h)).collect();
+        row_slots=row_slots.checked_add(indices.len()).ok_or(())?;
+        distinct_rows=distinct_rows.checked_add(unique.len()).ok_or(())?;
+        mmcs_rows.push(json!({
+            "kind":"pcs_input","commitment_index":ci,
+            "public_preprocessed":preprocessed_index==Some(ci),
+            "log_rows":h,"rows":1usize.checked_shl(h as u32).ok_or(())?,
+            "matrix_count":claim.matrices.len(),
+            "query_slots":indices.len(),"distinct_projected_rows":unique.len()
+        }));
+    }
+    let mut h=global_height;
+    for (i,&arity) in log_arities.iter().enumerate(){
+        h=h.checked_sub(arity).ok_or(())?;
+        let unique:std::collections::BTreeSet<_>=indices.iter().map(|&q|q>>(global_height-h)).collect();
+        row_slots=row_slots.checked_add(indices.len()).ok_or(())?;
+        distinct_rows=distinct_rows.checked_add(unique.len()).ok_or(())?;
+        mmcs_rows.push(json!({
+            "kind":"fri_fold","commitment_index":i,"public_preprocessed":false,
+            "log_rows":h,"rows":1usize.checked_shl(h as u32).ok_or(())?,
+            "matrix_count":1,"query_slots":indices.len(),"distinct_projected_rows":unique.len()
+        }));
+    }
+    if proof.opening_proof.1.input_openings.len()!=claims.len()||
+        proof.opening_proof.1.commit_phase_openings.len()!=log_arities.len() {return Err(());}
+    let mmcs_cpb_inventory=json!({
+        "schema":"AEGIS_NATIVE_MMCS_CPB_INVENTORY_V1",
+        "input_commitments":claims.len(),"fri_commitments":log_arities.len(),
+        "multiproof_batches":mmcs_rows.len(),"authenticated_row_slots":row_slots,
+        "distinct_projected_rows":distinct_rows,"commitments":mmcs_rows,
+        "actual_quantum_cpb_invocations":null,
+        "rbr_knowledge_soundness_proved":false,"pq128_demonstrated":false
+    });
     let events=challenger.events();
     let export=json!({
         "schema":"AEGIS_VERIFIER_TYPED_TRANSCRIPT_REPLAY_V1",
+        "mmcs_cpb_inventory":mmcs_cpb_inventory,
         "replay_driver":"p3_batch_stark::BatchVerifierTranscript + p3_fri::PcsVerifierTranscript + p3_fri::VerifierTranscript",
         "rho_basis":coeffs(&rho),
         "zeta_basis":coeffs(&zeta),

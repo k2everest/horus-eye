@@ -151,3 +151,20 @@ A boolean state machine of observed challenge labels is not a
 knowledge proof. The concrete first-step code and candidate above
 are the only new algebraic transition here. No RRBR, PQSR, full
 QROM, privacy or PQ128 certification. No production changes.
+
+## Follow-up: independent native database Check
+
+native_database_check implements bottom-up native verification against a
+finite function table, with no SHA512 calls. It consumes the actual
+compact proof, validates all dimensions, salts, projected duplicate
+rows and exact frontier exhaustion, then checks final cap entries.
+It returns the ordered input/output dependency transcript. Tests compare
+it with native concrete Check, reject mutated siblings and a missing
+database, and recover an opening from only its checked dependency
+records. The output transcript is generated adaptively from D: the
+next node input depends on the preceding digest. It is NOT yet the
+nonadaptive OutputIO required by Theorem 8.4. A possible solution is
+an augmented witness carrying all intermediate digests, plus a reduction
+from the original pruned format; no protocol change or equivalence
+claim for that transformation has been made. The test covers bounded
+canonical shapes with no matrix height below the actual cap size.

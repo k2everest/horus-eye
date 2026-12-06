@@ -313,6 +313,73 @@ fn native_extracted_open(td:&ExtractedCap,indices:&[usize])->Result<(Vec<Vec<Vec
     Ok((rows,(salts,p3_merkle_tree::PrunedMerklePaths{sibling_hashes})))
 }
  
+// Independent bottom-up Check^D, no hash calls. The input is the
+// native compact opening, not the extractor's private trapdoor.
+// The trace of lookups is an audit for a future OutputIO witness.
+fn native_database_check(db:&[Event],req:&ExtractRequest<'_>,indices:&[usize],
+    rows:&[Vec<Vec<F>>],pf:&ExtractProof)->Result<Vec<(Vec<u8>,Vec<u64>,D)>,()>{
+    use std::collections::{BTreeMap,BTreeSet};
+    let max=req.dims.iter().map(|d|d.height).max().ok_or(())?;
+    if !max.is_power_of_two()||max>4096||!req.cap.len().is_power_of_two()||req.cap.len()>max||
+       req.dims.iter().any(|d|!d.height.is_power_of_two()||d.height<req.cap.len()||d.width==0||d.width>4096)||
+       rows.len()!=indices.len()||pf.0.len()!=indices.len(){return Err(());}
+    let depth=(max/req.cap.len()).ilog2() as usize;
+    let mut recorded=BTreeMap::new();
+    for e in db{
+        if let Some(old)=recorded.insert((e.domain,e.words.clone()),e.digest){if old!=e.digest{return Err(());}}
+    }
+    let mut io=Vec::new();
+    let mut lookup=|domain:&'static [u8],words:Vec<u64>|->Result<D,()>{
+        let d=*recorded.get(&(domain,words.clone())).ok_or(())?;
+        io.push((domain.to_vec(),words,d));
+        Ok(d)
+    };
+    let mut reps=BTreeMap::new();
+    // Check every projection, including duplicate queries and salts.
+    let mut seen=BTreeMap::new();
+    for (qi,&q) in indices.iter().enumerate(){
+        if q>=max||rows[qi].len()!=req.dims.len()||pf.0[qi].len()!=req.dims.len(){return Err(());}
+        for (m,d) in req.dims.iter().enumerate(){
+            if rows[qi][m].len()!=d.width||pf.0[qi][m].len()!=SALT_ELEMS{return Err(());}
+            let key=(m,q/(max/d.height));
+            let value=(&rows[qi][m],&pf.0[qi][m]);
+            if let Some(old)=seen.insert(key,value){if old!=value{return Err(());}}
+        }
+        reps.entry(q).or_insert(qi);
+    }
+    let group_words=|qi:usize,h:usize|->Vec<u64>{
+        let f:Vec<F>=req.dims.iter().enumerate().filter(|(_,d)|d.height==h)
+            .flat_map(|(m,_)|rows[qi][m].iter().chain(pf.0[qi][m].iter()).copied()).collect();
+        F::into_u64_stream(f).into_iter().collect()
+    };
+    let mut frontier=BTreeMap::new();
+    for (&q,&qi) in &reps{
+        frontier.insert(q,(lookup(LEAF,group_words(qi,max))?,qi));
+    }
+    let mut boundary=pf.1.sibling_hashes.iter();
+    for l in 0..depth{
+        let parents:BTreeSet<_>=frontier.keys().map(|q|q>>1).collect();
+        let mut next=BTreeMap::new();
+        for parent in parents{
+            let left=frontier.get(&(2*parent));
+            let right=frontier.get(&(2*parent+1));
+            let rep=left.or(right).ok_or(())?.1;
+            let a=match left{Some(x)=>x.0,None=>*boundary.next().ok_or(())?};
+            let b=match right{Some(x)=>x.0,None=>*boundary.next().ok_or(())?};
+            let mut digest=lookup(NODE,a.into_iter().chain(b).collect())?;
+            let h=max>>(l+1);
+            if req.dims.iter().any(|d|d.height==h){
+                let group=lookup(LEAF,group_words(rep,h))?;
+                digest=lookup(NODE,digest.into_iter().chain(group).collect())?;
+            }
+            next.insert(parent,(digest,rep));
+        }
+        frontier=next;
+    }
+    if boundary.next().is_some()||frontier.iter().any(|(&i,(d,_))|req.cap.get(i)!=Some(d)){return Err(());}
+    Ok(io)
+}
+
 #[test]
 fn native_multi_extract_check_open_across_base_and_extension_caps(){
     use p3_field::BasedVectorSpace;
@@ -350,10 +417,12 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
             let (rows,pf)=native_extracted_open(&extracted[i],&indices).unwrap();
             assert_eq!((rows.clone(),pf.clone()),base.open_multi_batch(&indices,data));
             assert!(base.verify_multi_batch(cap,&dims,&indices,&rows,&pf).is_ok());
+            assert!(native_database_check(&db,&req[i],&indices,&rows,&pf).is_ok());
         }
     }
     for indices in [vec![0],vec![3,0,3,2],(0..4).collect()]{
         let (rows,pf)=native_extracted_open(&extracted[5],&indices).unwrap();
+        assert!(native_database_check(&db,&req[5],&indices,&rows,&pf).is_ok());
         let erows:Vec<Vec<Vec<E>>>=rows.into_iter().map(|r|r.into_iter().map(E::reconstitute_from_base).collect()).collect();
         assert_eq!((erows.clone(),pf.clone()),ext.open_multi_batch(&indices,&edata));
         assert!(ext.verify_multi_batch(&ecap,&edims,&indices,&erows,&pf).is_ok());
@@ -366,4 +435,18 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
     let (rows,mut pf)=native_extracted_open(&extracted[0],&[0]).unwrap();
     pf.1.sibling_hashes[0][0]^=1;
     assert!(base.verify_multi_batch(&committed[0].0,&dims,&[0],&rows,&pf).is_err());
+    assert!(native_database_check(&db,&req[0],&[0],&rows,&pf).is_err());
+    // Check^D is an oracle-table relation, not a concrete hash check.
+    // Changing only the table output invalidates a previously valid opening.
+    let (rows,pf)=native_extracted_open(&extracted[0],&[0]).unwrap();
+    assert!(native_database_check(&[],&req[0],&[0],&rows,&pf).is_err());
+    // A sparse database consisting only of the inputs actually checked
+    // is enough to reconstruct precisely the available opening.
+    let io=native_database_check(&db,&req[0],&[0],&rows,&pf).unwrap();
+    let sparse:Vec<_>=io.into_iter().map(|(tag,words,digest)|Event{
+        domain:if tag==LEAF{LEAF}else{NODE},words,digest}).collect();
+    let ex=native_multi_extract(&sparse,&req[..1]).unwrap();
+    assert_eq!(native_extracted_open(&ex[0],&[0]).unwrap(),(rows,pf));
+    for i in ex[0].rows.keys(){let (r,p)=native_extracted_open(&ex[0],&[*i]).unwrap();
+        assert!(native_database_check(&sparse,&req[0],&[*i],&r,&p).is_ok());}
 }

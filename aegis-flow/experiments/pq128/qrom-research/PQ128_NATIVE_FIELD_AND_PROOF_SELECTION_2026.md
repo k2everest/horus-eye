@@ -1,7 +1,7 @@
 # PQ128: decision on native field + proof system (2026-11-24)
 
 PR #6 over PR #5. This is a strict security audit, not a PQ128 certificate.
-Release decision: **HOLD_NO_GO**. The real original verifier is untouched.
+Release decision: **HOLD_NO_GO**. Updated 2026-12-07.
 
 ## Verified native field choices, Plonky3 0.8.0
 
@@ -10,6 +10,7 @@ Release decision: **HOLD_NO_GO**. The real original verifier is untouched.
 | BabyBear^8 | 247.255 | yes | fails | actual WiredAir baseline |
 | KoalaBear^8 | 247.96 | yes | fails | replaces base trace and hash bindings |
 | Goldilocks^5 | 320 | yes | fails *this* 336-bit target | replaces base trace and constraints |
+| BabyBear^12 | 370.883 | temporary research patches | **clears field-size only** | certified field and full-order generator with the BabyBear modulus |
 | BabyBear^16 | 494.510 | no direct upstream support | **clears field-size only** | retains BabyBear modulus but needs a reviewed backend and proof revision |
 
 The 336-bit intermediate research margin is conditional on the
@@ -70,41 +71,33 @@ test additionally corrupts the FRI terminal polynomial. These new
 changes need a passing native CI run before crediting a working E16
 PCS, and do not discharge malicious-prover FRI or QROM obligations.
 
-### Native reproducibility without production dependency changes
+### Native research profiles and reproducibility
 
-- `v4/plonky3/src/p3_babybear16_spike.rs` defines a test-only
-  Monty31 field with BabyBear's exact base constants plus
-  degree-16 extension constants and FFT roots.
-- The normal CI runs the base-field test and a regression showing
-  upstream D16 multiplication fails; D16 positive tests are explicitly
-  ignored **unless** running against the temporary patched library.
-- `v4/plonky3/scripts/test-babybear16-patched.sh` copies the
-  exact cargo registry `p3-monty-31=0.8.0` into a temporary directory,
-  checks its source pattern before rewriting and uses Cargo's
-  process-local `[patch.crates-io]` override. No dependency inside
-  the production verifier is modified by this script.
-- A separate GitHub Actions job executes D16 positive field tests.
-  Its success must be confirmed *before* claiming this stage is done.
-- `p3_babybear16_spike.rs` also includes a research-only full native
-  `HidingFriPcs` commit/open/verify test, with a forged opened
-  evaluation. The test uses a fixed seed ONLY to be reproducible;
-  real prover keys/salts must use CSPRNG entropy, as in production.
+The laboratory pins Rust 1.100.1 and the Cargo resolution recovered
+from the successful native run 47855663317. The degree-12 and degree-16
+runner verifies the registry dependency identities, copies the two
+crates into an isolated directory and tests with a derived lock.
+All other locked packages retain their exact registry checksums.
 
-**Important:** this local test base type is distinct from the actual
-`p3_baby_bear::BabyBear`. It does not yet run the real WiredAir,
-does not retain identical canonical Fiat–Shamir commitment bytes,
-and is not a production PCS. The current `EXT_GENERATOR` is a
-*candidate without a full primitive-element certificate*; the exact
-2^28..2^31 FFT roots and Frobenius constant DO have mathematical
-order certificates. A native field or FRI release must not use an
-uncertified multiplicative generator.
+The degree-12 field uses t^12 = 31. The public certificate verifies
+the complete factorization of p^12 - 1, the primality proofs, the
+full order of 3 + t, the Frobenius constant and the two-adic roots.
+The Rust probe compares field and matrix arithmetic with independent
+integer references and exercises PCS and WiredAir on small circuits.
+The degree-16 generator remains a candidate.
+
+Each experiment uses OS entropy for private salts and masks. Only
+public instruction preprocessing is seeded by the public program
+digest. Each profile has separate transcript and commitment domains.
+The regular laboratory binary uses E8 with 320 queries.
 
 ## Can other cryptographic primitives already provide level-1 security?
 
 Yes, **for the individual capabilities they were standardized for**.
 The NIST FIPS 205 SLH-DSA-SHA2-128[s/f] signature family targets
-security category 1. NIST FIPS 204 ML-DSA-44 similarly targets
-category 1, and FIPS 203 ML-KEM-512 is category 1 for encapsulation.
+security category 1. NIST FIPS 204 ML-DSA-44 targets category 2
+under its specified randomness requirements. FIPS 203 ML-KEM-512
+targets category 1 for encapsulation.
 A conservative wallet can use properly integrated FIPS-conforming
 implementations to obtain a standardized PQ signature/KEM *component*.
 
@@ -152,7 +145,8 @@ Commit `a191652` adds an **ignored-unless-patched** native
 It uses the same public Boolean program, re-encodes its BabyBear witness
 into the isomorphic test-only Monty31 type, retains 512 FRI queries and
 16 hiding codewords, and checks rejection of a changed program digest.
-Neither new test may be credited as passing until its CI has completed.
+At PR #6 commit 21391fe, run 47855663317 passed all five native
+E16 tests, including both PCS and WiredAir.
 
 This is still a laboratory *honest-prover functionality* test. It is NOT
 a new accepted consensus verifier, independent extraction, a complete
@@ -162,11 +156,10 @@ still lacks a complete full-order certificate.
 
 ## Release-blocking proof obligations
 
-1. Compiled, reproducible, audited, *native* BabyBear^16 field with
-   a fully certified generator and safe CSPRNG distribution;
-   full positive and negative FRI PCS tests.
-2. A new, versioned HidingFriPcs/LogUp/WiredAir transcript with
-   512 queries, 16 hiding codewords and unchanged base/AIR semantics.
+1. Select and audit a native field and backend with a certified
+   generator, safe CSPRNG distribution and full FRI PCS tests.
+2. Version the selected transcript and determine query and hiding
+   counts from the complete security proof and native capacity tests.
 3. A theorem for **all malicious provers**, including quantum
    coherent/MMCS collapsing or online extraction and adaptive
    commitment/query chronology. Two-opening classical binding is not
@@ -181,16 +174,12 @@ still lacks a complete full-order certificate.
 Until all are discharged: `pq128_demonstrated=false`,
 `production_ready=false`, `HOLD_NO_GO`.
 
-### Engineering decision
+### Candidate selection
 
-**Keep BabyBear^16 as the primary research candidate**. Its field
-capacity is sufficient with generous algebraic margin and its
-base modulus is shared with the existing Boolean AIR. The new
-problem discovered by native CI is a narrow p3-monty-31 kernel
-implementation limitation, for which the separate patched experiment
-provides a controlled repair path.
-
-**Goldilocks^5 is the native-ready fallback** if the private
-backend audit or performance makes BabyBear^16 untenable, but
-Goldilocks^5 does not meet the present 336-bit intermediate target
-or provide the missing RBR/QROM knowledge proof on its own.
+Use E12 to evaluate the certified-generator route and E16 to
+measure the additional algebraic margin. The fixed-word terminal
+bound is the limiting term at 512 queries for both fields. The
+[security target](pq128-security-target.mjs) records the precise
+scope of the larger query-count screen. A backend selection requires
+the full adaptive knowledge and privacy arguments plus benchmarks
+in the actual financial geometry.

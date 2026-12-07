@@ -66,13 +66,14 @@ impl BinomialExtensionData<16> for BabyBear16SpikeParameters {
     ]);
     const EXT_TWO_ADICITY:usize=31;
     type ArrayLike=[[SpikeBase;16];4];
-    // Exact order 2^28, 2^29, 2^30, 2^31 in that order.
+    // Exact order 2^28, 2^29, 2^30, 2^31. Squaring each root
+    // gives the previous root, including BabyBear's fixed order-2^27 root.
     const TWO_ADIC_EXTENSION_GENERATORS:Self::ArrayLike=
         SpikeBase::new_2d_array([
-            [0,0,0,0,0,0,0,0,929455875,0,0,0,0,0,0,0],
-            [0,0,0,0,0,0,0,0,0,0,0,0,529583979,0,0,0],
-            [0,0,0,0,0,0,0,0,0,0,0,0,0,0,1310212151,0],
-            [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1835875777],
+            [0,0,0,0,0,0,0,0,1996171314,0,0,0,0,0,0,0],
+            [0,0,0,0,0,0,0,0,0,0,0,0,1888357945,0,0,0],
+            [0,0,0,0,0,0,1864739833,0,0,0,0,0,0,0,0,0],
+            [0,0,0,216917434,0,0,0,0,0,0,0,0,0,0,0,0],
         ]);
 }
 impl UniformSamplingField for BabyBear16SpikeParameters {
@@ -87,6 +88,19 @@ impl UniformSamplingField for BabyBear16SpikeParameters {
         }
         out
     };
+}
+
+// Use the same canonical public digest words as the E8 verifier when
+// deriving deterministic salts for the public instruction table.
+pub(crate) fn program_digest(air: &crate::wired_r1cs::WiredAir) -> [u8; 64] {
+    let words = air.public_values();
+    assert_eq!(words.len(), 32);
+    let mut digest = [0u8; 64];
+    for (output, word) in digest.chunks_exact_mut(2).zip(words) {
+        let value = u16::try_from(word.as_canonical_u32()).expect("public digest word");
+        output.copy_from_slice(&value.to_be_bytes());
+    }
+    digest
 }
 
 #[cfg(test)]
@@ -175,7 +189,7 @@ mod tests{
         use p3_fri::{FriParameters,HidingFriPcs};
         use p3_matrix::dense::RowMajorMatrix;
         use p3_merkle_tree::MerkleTreeHidingMmcs;
-        use rand::{SeedableRng,rngs::StdRng};
+        use rand::rngs::StdRng;
         type MM=MerkleTreeHidingMmcs<SpikeBase,u64,
             crate::FH,crate::Compress,StdRng,2,8,16>;
         type FMM=ExtensionMmcs<SpikeBase,SpikeExtension16,MM>;
@@ -185,7 +199,7 @@ mod tests{
         let leaf=crate::Sha512Words(b"AEGIS_PQ128_NATIVE_E16_LEAF_TEST_V1\\0");
         let node=crate::Sha512Words(b"AEGIS_PQ128_NATIVE_E16_NODE_TEST_V1\\0");
         let val_mmcs=MM::new(crate::FH::new(leaf),
-            crate::Compress::new(node),3,StdRng::seed_from_u64(7101));
+            crate::Compress::new(node),3,crate::pcs_rng(None,b"E16_PCS_TEST_MMCS"));
         let fri=FriParameters{
             log_blowup:3,log_final_poly_len:0,max_log_arity:1,
             num_queries:512,batch_proof_of_work_bits:0,
@@ -193,7 +207,7 @@ mod tests{
             mmcs:FMM::new(val_mmcs.clone()),
         };
         let pcs=PCS::new(Radix2Bowers::default(),val_mmcs,fri,16,
-            StdRng::seed_from_u64(7102));
+            crate::pcs_rng(None,b"E16_PCS_TEST_MASKS"));
         let make_chall=||CH::new(HashChallenger::new(
             b"AEGIS_PQ128_NATIVE_E16_PCS_TEST_V1".to_vec(),
             crate::Sha512Hash(b"AEGIS_PQ128_NATIVE_E16_TRANSCRIPT_TEST_V1\\0")));
@@ -290,7 +304,7 @@ mod tests{
         use p3_matrix::dense::RowMajorMatrix;
         use p3_merkle_tree::MerkleTreeHidingMmcs;
         use p3_uni_stark::{StarkConfig,StarkGenericConfig};
-        use rand::{SeedableRng,rngs::StdRng};
+        use rand::rngs::StdRng;
 
         type MM=MerkleTreeHidingMmcs<SpikeBase,u64,
             crate::FH,crate::Compress,StdRng,2,8,16>;
@@ -300,14 +314,13 @@ mod tests{
             HashChallenger<u8,crate::Sha512Hash,64>>;
         type CFG=StarkConfig<PCS,SpikeExtension16,CH>;
 
-        // Test seeds ensure a verifier can independently rebuild the
-        // PUBLIC preprocessing commitment. Never use deterministic salts
-        // for a deployed private witness/receipt.
-        let make_cfg=|seed:u64|->CFG{
+        // The public digest deterministically seeds only preprocessing.
+        // Each private proof configuration takes fresh entropy from the OS.
+        let make_cfg=|public_digest:Option<&[u8;64]>|->CFG{
             let leaf=crate::Sha512Words(b"AEGIS_PQ128_E16_WIRED_LEAF_TEST_V1\\0");
             let node=crate::Sha512Words(b"AEGIS_PQ128_E16_WIRED_NODE_TEST_V1\\0");
             let mmcs=MM::new(crate::FH::new(leaf),crate::Compress::new(node),
-                3,StdRng::seed_from_u64(seed));
+                3,crate::pcs_rng(public_digest,b"E16_WIRED_TEST_PREP_MMCS"));
             let fri=FriParameters{
                 log_blowup:3,log_final_poly_len:0,max_log_arity:1,
                 num_queries:512,batch_proof_of_work_bits:0,
@@ -315,12 +328,13 @@ mod tests{
                 mmcs:FMM::new(mmcs.clone()),
             };
             let pcs=PCS::new(Radix2Bowers::default(),mmcs,fri,16,
-                StdRng::seed_from_u64(seed+1));
+                crate::pcs_rng(public_digest,b"E16_WIRED_TEST_PREP_PCS"));
             let challenger=CH::new(HashChallenger::new(
                 b"AEGIS_PQ128_E16_WIRED_LOGUP_TEST_V1".to_vec(),
                 crate::Sha512Hash(b"AEGIS_PQ128_E16_WIRED_TRANSCRIPT_V1\\0")));
             CFG::new(pcs,challenger)
         };
+        let make_preprocessing=|air:&WiredAir|make_cfg(Some(&program_digest(air)));
 
         let air=WiredAir::new(PublicProgram::from_parts(vec![
             Gate{op:1,a:2,b:3,z:4},
@@ -336,8 +350,8 @@ mod tests{
         let public=air.public_values().iter()
             .map(|x|SpikeBase::new(x.as_canonical_u32()))
             .collect::<Vec<_>>();
-        let cfg=make_cfg(8701);
-        let prep=make_cfg(8801);
+        let cfg=make_cfg(None);
+        let prep=make_preprocessing(&air);
         let instances=[StarkInstance::<CFG,_>{
             air:&air,trace:&trace,public_values:public.clone(),
         }];
@@ -354,7 +368,7 @@ mod tests{
         assert!(!chunks.is_empty());
         assert!(chunks.iter().all(|chunk|chunk.len()==16),
             "native E16 quotient chunks must expose all 16 coordinates");
-        let independent=make_cfg(8801);
+        let independent=make_preprocessing(&air);
         let derived=ProverData::<CFG>::from_airs_and_degrees(
             &independent,&[air.clone()],&proof.degree_bits)
             .expect("independent fixed-program preprocessing");
@@ -447,21 +461,21 @@ mod tests{
             public_values:financial_public_a.clone(),
         }];
         let financial_data=ProverData::from_instances(
-            &make_cfg(8801),&financial_instances
+            &make_preprocessing(&financial_air_a),&financial_instances
         ).expect("trusted statement A preprocessed table");
         let financial_proof=prove_batch(
-            &make_cfg(8701),&financial_instances,&financial_data
+            &make_cfg(None),&financial_instances,&financial_data
         ).expect("native E16 financial V2-bound Boolean proof");
         let verifier_a=ProverData::<CFG>::from_airs_and_degrees(
-            &make_cfg(8801),&[financial_air_a.clone()],&financial_proof.degree_bits
+            &make_preprocessing(&financial_air_a),&[financial_air_a.clone()],&financial_proof.degree_bits
         ).expect("independent statement A preprocessing");
-        verify_batch(&make_cfg(8701),&[financial_air_a],&financial_proof,
+        verify_batch(&make_cfg(None),&[financial_air_a],&financial_proof,
             &[financial_public_a],&verifier_a.common
         ).expect("statement A must verify");
         let verifier_b=ProverData::<CFG>::from_airs_and_degrees(
-            &make_cfg(8801),&[financial_air_b.clone()],&financial_proof.degree_bits
+            &make_preprocessing(&financial_air_b),&[financial_air_b.clone()],&financial_proof.degree_bits
         ).expect("independent statement B preprocessing");
-        assert!(verify_batch(&make_cfg(8701),&[financial_air_b],
+        assert!(verify_batch(&make_cfg(None),&[financial_air_b],
             &financial_proof,&[financial_public_b],&verifier_b.common
         ).is_err(),"native E16 proof rebound to a different financial statement");
 
@@ -470,7 +484,7 @@ mod tests{
             .collect::<Vec<_>>();
         assert_ne!(alternate_public,public,"distinct programs have same digest");
         let alternate_prep=ProverData::<CFG>::from_airs_and_degrees(
-            &make_cfg(8801),&[alternate_air.clone()],&proof.degree_bits
+            &make_preprocessing(&alternate_air),&[alternate_air.clone()],&proof.degree_bits
         ).expect("alternate public preprocessing");
         assert!(verify_batch(
             &cfg,&[alternate_air],&proof,&[alternate_public],&alternate_prep.common
@@ -491,8 +505,8 @@ mod tests{
             air:&air,trace:&bad_trace,public_values:invalid_public.clone(),
         }];
         let bad_preprocessed=ProverData::from_instances(
-            &make_cfg(8801),&bad_instances).unwrap();
-        if let Ok(invalid_proof)=prove_batch(&make_cfg(8701),
+            &make_preprocessing(&air),&bad_instances).unwrap();
+        if let Ok(invalid_proof)=prove_batch(&make_cfg(None),
             &bad_instances,&bad_preprocessed)
         {
             assert!(verify_batch(
@@ -505,12 +519,11 @@ mod tests{
     #[ignore = "requires an isolated patched p3-monty-31-0.8.0 generic degree-16 multiplication fallback"]
     fn generic_p3_field_has_correct_extension16_two_adic_generators(){
         assert_eq!(<SpikeExtension16 as TwoAdicField>::TWO_ADICITY,31);
-        for bits in [1usize,2,3,4,13,27,28,29,30,31]{
+        for bits in 1..=31 {
             let root=<SpikeExtension16 as TwoAdicField>::two_adic_generator(bits);
             assert_eq!(root.exp_u64(1u64<<bits),SpikeExtension16::ONE);
-            if bits>0{
-                assert_ne!(root.exp_u64(1u64<<(bits-1)),SpikeExtension16::ONE);
-            }
+            assert_ne!(root.exp_u64(1u64<<(bits-1)),SpikeExtension16::ONE);
+            assert_eq!(root.square(),SpikeExtension16::two_adic_generator(bits-1));
         }
     }
 }

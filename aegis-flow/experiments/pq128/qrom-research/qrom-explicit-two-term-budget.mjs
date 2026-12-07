@@ -8,6 +8,8 @@
 // bound for the EXACT native protocol, not merely p3-security's
 // interactive algebraic soundness or a mock shape estimate.
 // Configured C1,C2 are unsupported unless independently proved.
+import {compareTwoTermQromBudget} from './qrom-two-term-comparison.mjs';
+
 const okInt=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
 const requireInt=(v,lo,hi,key)=>{
   if(!okInt(v,lo,hi))throw new TypeError('UNSUPPORTED_QROM_'+key);
@@ -36,6 +38,11 @@ export function conditionalQromSecurityScreen({
   const collisionExponent=hashDigestBits-
     3*quantumOracleQueryBits-proofOverheadBits;
   const combined=unionBits(rbrExponent,collisionExponent);
+  const comparison=compareTwoTermQromBudget({
+    queryBits:quantumOracleQueryBits,knowledgeBits:rbrKnowledgeBits,
+    digestBits:hashDigestBits,rbrConstantBits:proofOverheadBits,
+    hashConstantBits:proofOverheadBits,targetBits,
+  });
   return Object.freeze({
     schema:'AEGIS_QROM_TWO_TERM_CONDITIONAL_NUMERICAL_SCREEN_V1',
     source_form:'O(Q^2*epsilon_RBR + Q^3/2^lambda)',
@@ -46,7 +53,9 @@ export function conditionalQromSecurityScreen({
     final_rbr_term_bits:rbrExponent,
     final_hash_collision_term_bits:collisionExponent,
     conditional_union_security_bits:combined,
-    conditional_numeric_screen_clears_target:combined>=targetBits,
+    conditional_union_security_bits_is_approximate:true,
+    budget_comparison:comparison,
+    conditional_numeric_screen_clears_target:comparison.passes,
     actual_native_rbr_knowledge_bit_lower_bound_proved:false,
     actual_native_field16_implemented:false,
     actual_sha512_qrom_ideal_oracle_reduction_proved:false,

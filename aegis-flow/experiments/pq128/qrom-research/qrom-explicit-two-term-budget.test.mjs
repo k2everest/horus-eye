@@ -37,6 +37,17 @@ test('union correction never exceeds the better individually limiting error',()=
       Math.min(x.final_rbr_term_bits,x.final_hash_collision_term_bits));
   }
 });
+test('the 336-bit RBR case exceeds the residual target once both terms are counted',()=>{
+  const boundary=conditionalQromSecurityScreen({rbrKnowledgeBits:336});
+  // Q=2^64 and constants 2^80 give 2^-128 + 2^-240, strictly above 2^-128.
+  assert.equal(boundary.final_rbr_term_bits,128);
+  assert.equal(boundary.final_hash_collision_term_bits,240);
+  assert.equal(boundary.conditional_numeric_screen_clears_target,false);
+  assert.equal(conditionalQromSecurityScreen({rbrKnowledgeBits:336.9})
+    .conditional_numeric_screen_clears_target,false);
+  assert.equal(conditionalQromSecurityScreen({rbrKnowledgeBits:337})
+    .conditional_numeric_screen_clears_target,true);
+});
 test('malformed or adversarial inputs fail closed',()=>{
   for(const options of [{rbrKnowledgeBits:-1},{rbrKnowledgeBits:Infinity},
     {rbrKnowledgeBits:NaN},{rbrKnowledgeBits:10000},

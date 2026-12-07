@@ -222,13 +222,15 @@ mod tests {
     fn certified_degree16_fft_generators_have_exact_power_of_two_order(){
         // Independent cross-language certificate:
         // babybear16-two-adic-certificate.mjs derives these monomials
-        // via t^((p^16-1)/2^bits). Rust checks them using Fp16::mul.
+        // via t^(((p^16-1)/2^bits)*49795037). Rust checks the order
+        // and compatibility with the fixed base root using Fp16::mul.
         let roots=[
-            (28usize,8usize,929455875u32),
-            (29,12,529583979),
-            (30,14,1310212151),
-            (31,15,1835875777),
+            (28usize,8usize,1996171314u32),
+            (29,12,1888357945),
+            (30,6,1864739833),
+            (31,3,216917434),
         ];
+        let mut previous=Fp16::embed_existing_babybear8([440564289,0,0,0,0,0,0,0]).unwrap();
         for (bits,index,coefficient) in roots {
             let mut coordinates=[0u32;16];
             coordinates[index]=coefficient;
@@ -237,6 +239,8 @@ mod tests {
                 "root at 2^{bits} must have order dividing 2^{bits}");
             assert_ne!(root.pow_u64(1u64<<(bits-1)),Fp16::one(),
                 "root at 2^{bits} must not have smaller 2-adic order");
+            assert_eq!(root*root,previous,"root at 2^{bits} must square into the previous level");
+            previous=root;
         }
         // Frobenius DTH_ROOT = 11^((p-1)/16), primitive 16th root.
         let dth=Fp16::embed_existing_babybear8(

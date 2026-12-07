@@ -4,7 +4,8 @@
 // E16 := F_p[t] / (t^16-11), p=2013265921. Irreducibility and
 // field embedding are separately proved/tested. Since t^16=11 has
 // v2(ord(t))=31 and v2(p^16-1)=31, the following monomials
-// have exact 2^j order, for j=28,29,30,31.
+// have exact 2^j order, for j=28,29,30,31. Match BabyBear's
+// base-field root at 2^27 so that successive domains can be folded.
 // This DOES NOT implement a native p3 Field trait or provide a
 // cryptographically validated full multiplicative generator.
 const P=2013265921n,DEGREE=16n,W=11n;
@@ -44,14 +45,21 @@ export function babyBear16TwoAdicCertificate(){
   requireTrue(modPow(W,(P-1n)/2n)===P-1n,'NONRESIDUE');
   requireTrue(modPow(dthRoot,16n)===1n,'DTH_ROOT_ORDINAL');
   requireTrue(modPow(dthRoot,8n)===P-1n,'DTH_ROOT_PRIMITIVITY');
+  // Offline discrete log witness in the small PUBLIC 2^27 subgroup.
+  // Verify it by powering. No discrete-log computation is needed here.
+  const baseRoot=monomial(0,modPow(31n,15n));
+  const liftExponent=49_795_037n;
+  let previousRoot=baseRoot;
   const generators=[];
   for(let bits=baseTwoAdicity+1;bits<=valuation;bits++){
     const exp=groupOrder/(2n**BigInt(bits));
-    const root=monomial(Number(exp%DEGREE),modPow(W,exp/DEGREE));
+    const root=monomialPower(monomial(Number(exp%DEGREE),modPow(W,exp/DEGREE)),liftExponent);
     requireTrue(equal(monomialPower(root,2n**BigInt(bits)),one()),
       'ROOT_ORDER_UPPER_'+bits);
     requireTrue(!equal(monomialPower(root,2n**BigInt(bits-1)),one()),
       'ROOT_ORDER_LOWER_'+bits);
+    requireTrue(equal(multiplyMonomial(root,root),previousRoot),'ROOT_CHAIN_'+bits);
+    previousRoot=root;
     generators.push(Object.freeze({
       bits,
       canonical_basis_coefficient_index:root.index,
@@ -62,7 +70,7 @@ export function babyBear16TwoAdicCertificate(){
   requireTrue(generators.every((v,i)=>i===0||
     generators[i-1].bits+1===v.bits),'GENERATOR_SEQUENCE');
   return Object.freeze({
-    schema:'AEGIS_BABYBEAR16_TWO_ADIC_CERTIFICATE_V1',
+    schema:'AEGIS_BABYBEAR16_TWO_ADIC_CERTIFICATE_V2',
     base_prime:Number(P),
     polynomial:'X^16-11',
     degree:16,
@@ -72,6 +80,7 @@ export function babyBear16TwoAdicCertificate(){
     extension_generators:Object.freeze(generators),
     canonical_monomial_encoding_checked:true,
     exact_2_adic_orders_verified:true,
+    two_adic_chain_compatible_with_base:true,
     full_multiplicative_generator_verified:false,
     native_binomial_extension_data_16_implemented:false,
     native_challenger_sampling_verified:false,

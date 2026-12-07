@@ -143,14 +143,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: '1.100.1'
       - name: Resolve and build the isolated Plonky3 0.8.0 native experiment
         run: |
           python3 - <<'PY'
           import subprocess
           manifest = 'aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml'
           commands = [
-              ['cargo', 'generate-lockfile', '--manifest-path', manifest],
               ['cargo', 'build', '--locked', '--release', '--manifest-path', manifest],
               ['cargo', 'test', '--locked', '--release', '--manifest-path', manifest],
           ]
@@ -242,7 +243,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: '1.100.1'
       - name: Validate structural FRI/PCS memory patch against native proof and verifier
         run: |
           bash -n aegis-flow/experiments/pq128/v4/plonky3/scripts/test-fri-memory-overlay.sh
@@ -267,7 +270,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: '1.100.1'
       - name: Compile isolated Plonky3 memory-lifetime overlay and reject adversarial proofs
         run: |
           bash -n aegis-flow/experiments/pq128/v4/plonky3/scripts/test-early-drop-memory-overlays.sh
@@ -280,7 +285,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # Degree-16 is NOT supported by the pinned upstream Monty31 multiplier.
+  # The pinned upstream Monty31 multiplier lacks degrees 12 and 16.
   # Test against an isolated temporary source patch; never alter consensus
   # dependencies, publish a fake PQ128 guarantee, or weaken normal CI.
   plonky3-v4-babybear16-patched-spike:
@@ -289,23 +294,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Compile generic BabyBear16 P3 field only under a temporary checked patch
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: '1.100.1'
+      - name: Run native BabyBear degree 12 and 16 tests with checked temporary patches
         run: bash aegis-flow/experiments/pq128/v4/plonky3/scripts/test-babybear16-patched.sh
 
-  # Deliberately isolated high-memory experiment; never enables consensus.
-  # A failed full-size prover is a research result, not a green PQ128 check.
+  # Capacity preflight runs on ordinary PR hosts. The proof milestone requires
+  # a separate verified receipt and evidence artifact from an eligible host.
   plonky3-v4-full-sha512-research:
     if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.number == 5 || github.event.pull_request.number == 6) }}
     needs: [plonky3-v4-laboratory]
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: '1.100.1'
       - name: Verify and record real six-SHA512 public circuit geometry before costly proving
         run: |
           node --test aegis-flow/experiments/pq128/v4/financial-capacity-preflight.test.mjs
@@ -352,13 +361,12 @@ jobs:
             'one_sha512='+oneShaEligible+'\nfull_six_sha512='+sixEligible+'\n');
           console.log('AEGIS_CI_SHA512_CAPACITY_GATE='+JSON.stringify(result));
           JS
-      - name: Compile actual Plonky3 LogUp proof engine
-        if: ${{ steps.capacity.outputs.one_sha512 == 'true' }}
+      - name: Compile Plonky3 for the single-SHA512 pilot
+        if: ${{ steps.capacity.outputs.one_sha512 == 'true' && steps.capacity.outputs.full_six_sha512 == 'false' }}
         run: |
-          cargo generate-lockfile --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
           RUSTFLAGS='-C target-cpu=native' cargo build --locked --release --features parallel-sha512-research --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
-      - name: Prove a complete SHA-512 compression with real Plonky3 LogUp before full six-hash proof
-        if: ${{ steps.capacity.outputs.one_sha512 == 'true' }}
+      - name: Prove a complete SHA-512 compression with real Plonky3 LogUp
+        if: ${{ steps.capacity.outputs.one_sha512 == 'true' && steps.capacity.outputs.full_six_sha512 == 'false' }}
         env:
           AEGIS_V4_P3_INTEGRATION: '1'
           RAYON_NUM_THREADS: '2'
@@ -368,24 +376,73 @@ jobs:
         run: |
           mkdir -p work
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 360s node --test aegis-flow/experiments/pq128/v4/sha512-wired-native.integration.test.mjs
-      - name: Attempt complete 1-in-1-out six-SHA512 proof under hard resource budget
+      - name: Prove the six-SHA512 relation and verify the retained receipt independently
+        id: receipt
         if: ${{ steps.capacity.outputs.full_six_sha512 == 'true' }}
+        run: bash aegis-flow/experiments/pq128/v4/run-six-sha512-highmem.sh --prove
+      - name: Upload verified synthetic six-SHA512 receipt and verifier evidence
+        id: receipt_artifact
+        if: ${{ steps.receipt.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-six-sha512-verified-receipt-${{ github.sha }}
+          path: |
+            work/six-sha512-financial-profile.json
+            work/six-sha512-synthetic-proof/trusted-public-program.bin
+            work/six-sha512-synthetic-proof/public-statement.json
+            work/six-sha512-synthetic-proof/financial-proof.json
+            work/six-sha512-synthetic-proof/financial-proof-profile.json
+            work/six-sha512-offline-verification.json
+            work/six-sha512-evidence-manifest.json
+            work/six-sha512-source-commit.txt
+            aegis-flow/experiments/pq128/v4/plonky3/Cargo.lock
+            aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab
+          retention-days: 7
+          if-no-files-found: error
+      - name: Record the six-SHA512 proof milestone in the job summary
+        if: ${{ always() }}
         env:
-          AEGIS_V4_FULL_WIRED_SHA512: '1'
-          RAYON_NUM_THREADS: '2'
-          AEGIS_V4_P3_PROFILE: '1'
-          AEGIS_V4_P3_BINARY: ${{ github.workspace }}/aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab
-          NODE_OPTIONS: '--max-old-space-size=8192'
+          CAPACITY_ELIGIBLE: ${{ steps.capacity.outputs.full_six_sha512 }}
+          RECEIPT_OUTCOME: ${{ steps.receipt.outcome }}
+          ARTIFACT_OUTCOME: ${{ steps.receipt_artifact.outcome }}
         run: |
-          /usr/bin/time -v timeout --signal=TERM --kill-after=30s 1200s node --test --test-concurrency=1 aegis-flow/experiments/pq128/v4/full-single-transfer.integration.test.mjs
-      - name: Preserve public host-eligibility evidence and any real SHA512 prover profile
+          mkdir -p work
+          node --input-type=module <<'JS'
+          import {appendFileSync, writeFileSync} from 'node:fs';
+          const {CAPACITY_ELIGIBLE, RECEIPT_OUTCOME, ARTIFACT_OUTCOME} = process.env;
+          const verified = RECEIPT_OUTCOME === 'success';
+          const published = ARTIFACT_OUTCOME === 'success';
+          let status;
+          if (verified && published) status = 'verified';
+          else if (verified) status = 'verified_artifact_unavailable';
+          else if (CAPACITY_ELIGIBLE === 'false') status = 'not_run_capacity';
+          else if (CAPACITY_ELIGIBLE !== 'true') status = 'capacity_check_incomplete';
+          else status = 'verification_incomplete';
+          const result = {
+            schema: 'AEGIS_CI_SIX_SHA512_PROOF_EVIDENCE_V1',
+            status,
+            full_six_sha512_proof_verified: verified,
+            verified_receipt_artifact_uploaded: published,
+            pq128_demonstrated: false,
+            production_ready: false,
+          };
+          writeFileSync('work/ci-six-sha512-proof-status.json', JSON.stringify(result, null, 2) + '\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            '### Six-SHA512 financial proof\n\n' +
+            'Status `' + status + '`\n\n' +
+            'Independently verified full proof `' + verified + '`\n\n' +
+            'Verified receipt artifact uploaded `' + published + '`\n');
+          JS
+      - name: Preserve host eligibility, proof status and available prover profiles
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: aegis-one-sha512-prover-profile-${{ github.sha }}
+          name: aegis-sha512-research-status-${{ github.sha }}
           path: |
             work/ci-sha512-capacity.json
+            work/ci-six-sha512-proof-status.json
             work/sha512-one-prover-profile.json
+            work/six-sha512-financial-profile.json
           retention-days: 7
           if-no-files-found: warn
 

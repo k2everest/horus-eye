@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {candidateV5PublicStatement,QUEER_V5_CANDIDATE_VERSION} from './v5-public-transfer.mjs';
+import {assertV5PublicStatementBinding,candidateV5PublicStatement,QUEER_V5_CANDIDATE_VERSION} from './v5-public-transfer.mjs';
 const h=c=>c.repeat(128);
 const valid=()=>({
   version:QUEER_V5_CANDIDATE_VERSION,network_id:'QUEER_TEST',
@@ -44,6 +44,17 @@ test('sparse and inherited singleton entries cannot pass as public identifiers',
   for(const array of [sparse,inherited])assert.throws(()=>candidateV5PublicStatement({...valid(),[field]:array}));
  }
 });
+test('unknown own properties are rejected, including on the nested output lists',()=>{
+ const extraField=valid();
+ Object.defineProperty(extraField,'sender_tag',{value:'extra'});
+ const extraOutputField=valid();
+ extraOutputField.encrypted_outputs[0][Symbol('extra')]='extra';
+ const extraListField=valid();
+ extraListField.nullifiers.trailing='extra';
+ for(const candidate of [extraField,extraOutputField,extraListField]){
+  assert.throws(()=>candidateV5PublicStatement(candidate),/INVALID_QUEER/);
+ }
+});
 test('the accepted snapshot copies checked primitives and never rereads mutable caller fields',()=>{
  const source=valid();let feeReads=0,tagReads=0;
  Object.defineProperty(source,'fee_atomic',{enumerable:true,get(){feeReads++;return feeReads===1?'42':['42'];}});
@@ -59,4 +70,35 @@ test('the accepted snapshot copies checked primitives and never rereads mutable 
  assert.equal(result.statement.encrypted_outputs[0].kem_ciphertext_hex,'ab'.repeat(1568));
  assert.equal(Object.isFrozen(result.statement.encrypted_outputs[0]),true);
  assert.equal(result.consensus_admitted,false);assert.equal(result.pq128_demonstrated,false);
+});
+test('public statement binding is independent of input key order and pins all public values',()=>{
+ const source=valid();
+ const {statement_digest}=candidateV5PublicStatement(source);
+ const reordered=Object.fromEntries(Object.entries(source).reverse());
+ reordered.encrypted_outputs=[Object.fromEntries(Object.entries(source.encrypted_outputs[0]).reverse())];
+ assert.equal(assertV5PublicStatementBinding(reordered,statement_digest).statement_digest,statement_digest);
+ for(const mutate of [
+  tx=>tx.network_id='QUEER_OTHER',
+  tx=>tx.anchor_root=h('f'),
+  tx=>tx.nullifiers[0]=h('f'),
+  tx=>tx.output_commitments[0]=h('f'),
+  tx=>tx.fee_atomic='43',
+  tx=>tx.proof_program_id=h('f'),
+  tx=>tx.encrypted_outputs[0].kem_ciphertext_hex='cd'.repeat(1568),
+  tx=>tx.encrypted_outputs[0].one_time_view_tag=h('f'),
+ ]){
+  const changed=valid();
+  mutate(changed);
+  assert.throws(()=>assertV5PublicStatementBinding(changed,statement_digest),/BINDING_MISMATCH/);
+ }
+ assert.throws(()=>assertV5PublicStatementBinding(source),/BINDING_MISMATCH/);
+});
+test('the disclosure contract matches the bound public shape and preserves visible equality signals',()=>{
+ const {statement,disclosure,transaction_unlinkability_proved}=candidateV5PublicStatement(valid());
+ assert.deepEqual(disclosure.public_fields,Object.keys(statement));
+ assert.deepEqual(disclosure.public_encrypted_output_fields,Object.keys(statement.encrypted_outputs[0]));
+ assert.equal(disclosure.same_nullifier_equality_visible,true);
+ assert.equal(disclosure.same_output_view_tag_equality_visible,true);
+ assert.ok(disclosure.outside_scope.includes('p2p_metadata'));
+ assert.equal(transaction_unlinkability_proved,false);
 });

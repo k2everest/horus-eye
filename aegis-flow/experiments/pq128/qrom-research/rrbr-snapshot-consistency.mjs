@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+
 // Fixed snapshot partition model. Research only.
 export function halfPreimages(db,caps){
  const set=new Set(caps.flat());
@@ -30,6 +32,42 @@ export function snapshot(db,requests){
   }
   return {rows,records,siblings};
  }));
+}
+
+// Model one immutable pre-challenge record and its terminal consistency check.
+// The caller supplies the exact sampled positions and the labels returned by
+// its terminal authentication step. A native acceptance-to-label reduction
+// and a quantum simulation of this record are separate obligations.
+export function captureCommitmentSnapshot(commitmentDatabase, requests) {
+ const committedRequests = structuredClone(requests);
+ const committedLabels = structuredClone(snapshot(commitmentDatabase, committedRequests));
+
+ return Object.freeze({
+  checkTerminal(terminalDatabase, sampledPaths, authenticatedLabels) {
+   if (!Array.isArray(sampledPaths) || !Array.isArray(authenticatedLabels) ||
+       sampledPaths.length === 0 || sampledPaths.length !== authenticatedLabels.length)
+    throw new TypeError('SNAPSHOT_TERMINAL_SHAPE');
+
+   const terminalLabels = snapshot(terminalDatabase, committedRequests);
+   const snapshotMatches = isDeepStrictEqual(committedLabels, terminalLabels);
+   let agreesWithCommitment = snapshotMatches;
+   for (let i = 0; i < sampledPaths.length; i++) {
+    const {request, path} = sampledPaths[i] ?? {};
+    if (!Number.isSafeInteger(request) || !Number.isSafeInteger(path) ||
+        !Object.hasOwn(committedLabels, request) || !Object.hasOwn(committedLabels[request], path))
+     throw new TypeError('SNAPSHOT_TERMINAL_POSITION');
+    const committed = committedLabels[request][path];
+    agreesWithCommitment &&= committed !== null && isDeepStrictEqual(committed, authenticatedLabels[i]);
+   }
+
+   return {
+    full_snapshot_matches: snapshotMatches,
+    sampled_labels_agree_with_commitment: agreesWithCommitment,
+    terminal_authentication_assumed: true,
+    quantum_snapshot_simulation_proved: false,
+   };
+  },
+ });
 }
 
 export function referenceChecks(){

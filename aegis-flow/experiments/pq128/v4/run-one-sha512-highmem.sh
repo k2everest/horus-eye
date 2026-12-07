@@ -44,7 +44,6 @@ fi
 echo "AEGIS_SHA512_HIGHMEM_RESEARCH_ONLY available_ram_kib=$mem_kib"
 # The same Plonky3 version, trusted AIR, LogUp program, FRI queries and
 # hiding commitments are used; only host CPU and Rayon scheduling differ.
-cargo generate-lockfile --manifest-path "$manifest"
 RUSTFLAGS='-C target-cpu=native' cargo build --locked --release \
   --features parallel-sha512-research --manifest-path "$manifest"
 

@@ -6,6 +6,23 @@ const assert=(test,reason)=>{if(!test)throw new Error('NATIVE_AUDIT_'+reason);};
 const exactInt=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const hex=s=>typeof s==='string'&&/^[0-9a-f]{128}$/.test(s);
 const freeze=Object.freeze;
+// Pinned BabyBear v0.8.0 base-field generator. Its two-adic generators are
+// 31^((p-1)/2^h); this reproduces the upstream canonical constants, not a
+// query point asserted by the supplied report.
+const PRIME=2013265921n,GENERATOR=31n;
+const EXTENSION_DEGREE=8, HIDING_COLUMNS=8;
+const MAIN_COLUMNS=2, PUBLIC_COLUMNS=10;
+function powBase(x,n){
+  let result=1n;
+  for(;n;n>>=1n,x=x*x%PRIME)if(n&1n)result=result*x%PRIME;
+  return result;
+}
+const twoAdicRoot=h=>powBase(GENERATOR,(PRIME-1n)>>BigInt(h));
+const canonicalBasis=a=>Array.isArray(a)&&a.length===EXTENSION_DEGREE&&
+  Array.from({length:EXTENSION_DEGREE},(_,i)=>Object.hasOwn(a,i)&&
+    exactInt(a[i],0,Number(PRIME)-1)).every(Boolean);
+const equalBasis=(actual,expected)=>canonicalBasis(actual)&&
+  actual.every((value,i)=>value===expected[i]);
 export function validateNativeWiredVerifierAudit(audit,geometryReport,{
   expectedProgramSha512,
 }={}){
@@ -91,7 +108,8 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     typed.native_transcript_bytes_and_samples_consistent===true,
     'TYPED_REPLAY_MISSING');
   assert(typed.fri_query_indices?.length===bits.length&&
-    typed.fri_query_indices.every((n,i)=>n===bits[i])&&
+    Array.isArray(typed.fri_query_indices)&&
+    bits.every((n,i)=>n===typed.fri_query_indices[i])&&
     Array.isArray(typed.fri_derived_log_arities)&&
     typed.fri_derived_log_arities.length===f.fold_count&&
     typed.fri_derived_log_arities.every(n=>n===1)&&
@@ -103,98 +121,91 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     ['pcs_batch_alpha','pcs_batch_gamma_basis'],
   ];
   for(const [named,key] of challengePairs){
-    assert(Array.isArray(typed[key])&&typed[key].length===8&&
-      typed[key].every((n,i)=>n===
-        audit.named_verifier_challenges[named].babybear_coefficients[i]),
+    assert(equalBasis(typed[key],audit.named_verifier_challenges[named].babybear_coefficients),
       'TYPED_CHALLENGE_MISMATCH');
   }
   assert(Array.isArray(typed.fri_fold_beta_bases)&&
     typed.fri_fold_beta_bases.length===f.fold_count&&
-    typed.fri_fold_beta_bases.every((coeffs,i)=>
-      Array.isArray(coeffs)&&coeffs.length===8&&
-      coeffs.every((n,j)=>n===audit.named_verifier_challenges[
-        'fri_fold_challenge_'+i].babybear_coefficients[j])),
-      'TYPED_FOLD_CHALLENGE_MISMATCH');
-  assert(Array.isArray(typed.batch_polynomial_terms)&&
-    typed.batch_polynomial_terms.length>0&&
-    typed.batch_polynomial_terms.every(term=>
-      exactInt(term.commitment_index,0,100)&&
-      exactInt(term.matrix_index,0,100)&&
-      exactInt(term.opening_index,0,100)&&
-      exactInt(term.input_log_height,1,27)&&
-      exactInt(term.alpha_ladder_offset,0,1_000_000)&&
-      exactInt(term.polynomial_count,1,1_000_000)&&
-      [0,8].includes(term.hiding_random_codewords)&&
-      Array.isArray(term.point_basis)&&term.point_basis.length===8),
-      'TYPED_BATCHING_TERMS');
-  // A separate gamma-power ladder is maintained at each LDE height.
-  // This is the native FRI batching order, checked against the actual
-  // typed replay. A forged short ladder would inflate algebraic security.
-  const ladders=new Map();
-  for(const term of typed.batch_polynomial_terms){
-    const h=term.input_log_height;
-    const expected=ladders.get(h)??0;
-    assert(term.alpha_ladder_offset===expected,'PCS_GAMMA_LADDER_GAP');
-    assert(Number.isSafeInteger(expected+term.polynomial_count),
-      'PCS_GAMMA_LADDER_OVERFLOW');
-    ladders.set(h,expected+term.polynomial_count);
-  }
-  const recorded=typed.batch_ladder_lengths_by_height;
-  assert(recorded!==null&&typeof recorded==='object'&&
-    !Array.isArray(recorded)&&
-    Object.keys(recorded).length===ladders.size&&
-    [...ladders].every(([h,length])=>recorded[String(h)]===length),
-    'PCS_GAMMA_LADDER_REPORT');
-  // Only for a FIXED nonzero polynomial in gamma, Schwartz-Zippel:
-  // P_h(gamma) has degree <= L_h-1, so Pr[P_h(gamma)=0]
-  // <= (L_h-1)/|F_p^8|. A conservative union over heights is valid
-  // only if all discrepancies are fixed BEFORE sampling gamma and at
-  // least one induced error polynomial is nonzero.
-  // This calculation is not a quantum/knowledge/commitment proof.
-  const conditionalRoots=[...ladders.values()].reduce(
-    (sum,length)=>sum+Math.max(0,length-1),0);
-  assert(Number.isSafeInteger(conditionalRoots),
-    'PCS_GAMMA_ROOT_BUDGET_OVERFLOW');
-  // Validate every exported denominator in F_p^8 by subtraction of
-  // the verifier-derived base-field query point X from the opening point z.
-  // This is arithmetic/shape checking, not an independent hash replay.
-  const prime=2013265921,denoms=typed.actual_pcs_query_denominator_evaluations;
+    f.log_arities.every((_,i)=>equalBasis(typed.fri_fold_beta_bases[i],
+      audit.named_verifier_challenges['fri_fold_challenge_'+i].babybear_coefficients)),
+    'TYPED_FOLD_CHALLENGE_MISMATCH');
+
+  // p3-batch-stark 0.8.0 commitments_with_opening_points for this
+  // single-instance WiredAir: random, main, quotient chunks, public
+  // preprocessing, then LogUp. Only the LogUp matrix opens a next row.
+  // HidingFriPcs appends codewords to every private opening.
+  const geometry=m.matched_geometry.committed_degree_geometry;
+  const h=f.query_index_bits;
+  const zeta=typed.zeta_basis;
+  const traceRoot=twoAdicRoot(Math.log2(geometry.trace_rows));
+  const zetaNext=zeta.map(v=>Number(BigInt(v)*traceRoot%PRIME));
   const terms=typed.batch_polynomial_terms;
+  const expectedTerms=[];
+  const addTerm=(commitment,matrix,opening,columns,hiding,point=zeta)=>{
+    expectedTerms.push({commitment,matrix,opening,columns:columns+hiding,hiding,point});
+  };
+  addTerm(0,0,0,EXTENSION_DEGREE,HIDING_COLUMNS);
+  addTerm(1,0,0,MAIN_COLUMNS,HIDING_COLUMNS);
+  for(let i=0;i<geometry.quotient_chunks;i++){
+    addTerm(2,i,0,EXTENSION_DEGREE,HIDING_COLUMNS);
+  }
+  addTerm(3,0,0,PUBLIC_COLUMNS,0);
+  // One fraction per lookup and one shared accumulator, flattened into
+  // base-field coordinates.
+  const lookupColumns=(geometryReport.num_lookups+1)*EXTENSION_DEGREE;
+  addTerm(4,0,0,lookupColumns,HIDING_COLUMNS);
+  addTerm(4,0,1,lookupColumns,HIDING_COLUMNS,zetaNext);
+  assert(Array.isArray(terms)&&terms.length===expectedTerms.length&&
+    typed.preprocessed_commitment_index===3&&
+    Array.isArray(typed.fri_input_log_heights)&&
+    typed.fri_input_log_heights.length===1&&typed.fri_input_log_heights[0]===h,
+    'TYPED_BATCHING_TERMS');
+  let ladderLength=0;
+  for(const [i,want] of expectedTerms.entries()){
+    const term=terms[i];
+    assert(term?.commitment_index===want.commitment&&term.matrix_index===want.matrix&&
+      term.opening_index===want.opening&&term.input_log_height===h&&
+      term.domain_rows===geometry.committed_trace_rows&&
+      term.polynomial_count===want.columns&&term.hiding_random_codewords===want.hiding&&
+      equalBasis(term.point_basis,want.point),'TYPED_BATCHING_TERMS');
+    assert(term.alpha_ladder_offset===ladderLength,'PCS_GAMMA_LADDER_GAP');
+    ladderLength+=want.columns;
+  }
+  assert(ladderLength===geometryReport.num_batched_functions,'PCS_BATCHED_FUNCTION_COUNT');
+  const recorded=typed.batch_ladder_lengths_by_height;
+  assert(recorded!==null&&typeof recorded==='object'&&!Array.isArray(recorded)&&
+    Object.keys(recorded).length===1&&Object.hasOwn(recorded,String(h))&&
+    recorded[String(h)]===ladderLength,'PCS_GAMMA_LADDER_REPORT');
+
+  // The root bound applies only to a nonzero discrepancy polynomial
+  // fixed before gamma. The one supported LDE height uses every power.
+  const conditionalRoots=ladderLength-1;
+
+  // Match the pinned verifier's open_inputs coset. All input domains of
+  // this profile have the same height, so the sampled index is unreduced.
+  const prime=Number(PRIME),denoms=typed.actual_pcs_query_denominator_evaluations;
   assert(typed.denominator_evaluations_exported===true&&
     typed.denominator_evaluations_came_from_upstream_verifier_hook===false&&
     Array.isArray(denoms)&&denoms.length===bits.length*terms.length&&
     denoms.length<=200000,'DENOMINATOR_COUNT');
+  const root=twoAdicRoot(h);
   let d=0;
-  const reverseBits=(v,width)=>{
-    let reversed=0;
-    for(let j=0;j<width;j++){
-      reversed=(reversed<<1)|(v&1);
-      v>>=1;
-    }
-    return reversed;
-  };
-  for(let qi=0;qi<bits.length;qi++){
+  for(const [qi,index] of bits.entries()){
+    let rev=0;
+    for(let v=index,j=0;j<h;j++,v>>=1)rev=(rev<<1)|(v&1);
+    const queryX=Number(GENERATOR*powBase(root,BigInt(rev))%PRIME);
     for(const term of terms){
       const rec=denoms[d++];
-      const h=term.input_log_height;
-      const shifted=bits[qi]>>(f.query_index_bits-h);
-      const rev=reverseBits(shifted,h);
-      assert(rec?.query===qi&&rec.query_index===bits[qi]&&
+      assert(rec?.query===qi&&rec.query_index===index&&
         rec.commitment_index===term.commitment_index&&
         rec.matrix_index===term.matrix_index&&
         rec.opening_index===term.opening_index&&
-        rec.log_height===h&&rec.reduced_index===shifted&&
-        rec.bit_reversed_index===rev&&
-        exactInt(rec.query_x_canonical,0,prime-1)&&
-        Array.isArray(rec.z_basis)&&rec.z_basis.length===8&&
-        Array.isArray(rec.denominator_basis)&&rec.denominator_basis.length===8,
-        'DENOMINATOR_ORDER_AND_PROJECTION');
-      const expected=rec.z_basis.map((v,i)=>{
-        assert(exactInt(v,0,prime-1),'NONCANONICAL_OPENING_POINT');
-        return i===0?(v-rec.query_x_canonical+prime)%prime:v;
-      });
-      assert(expected.every((v,i)=>rec.denominator_basis[i]===v)&&
-        rec.denominator_basis.some(v=>v!==0),
+        rec.log_height===h&&rec.reduced_index===index&&
+        rec.bit_reversed_index===rev,'DENOMINATOR_ORDER_AND_PROJECTION');
+      assert(rec.query_x_canonical===queryX&&equalBasis(rec.z_basis,term.point_basis),
+        'DENOMINATOR_DOMAIN_POINT_BINDING');
+      const expected=term.point_basis.map((v,i)=>i===0?(v-queryX+prime)%prime:v);
+      assert(equalBasis(rec.denominator_basis,expected)&&expected.some(v=>v!==0),
         'DENOMINATOR_FIELD_ARITHMETIC');
     }
   }
@@ -212,13 +223,13 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     transcript_drift_detected:false,
     conditional_fixed_oracle_gamma_root_numerator:String(conditionalRoots),
     conditional_fixed_oracle_gamma_root_denominator:
-      String(2013265921n**8n),
+      String(PRIME**BigInt(EXTENSION_DEGREE)),
     // Domain-wide union handles any later query index that depends on
     // gamma through Fiat-Shamir. Still requires fixed pre-gamma errors.
     conditional_gamma_adaptive_query_union_numerator:
       String(BigInt(conditionalRoots)*BigInt(f.initial_lde_rows)),
     conditional_gamma_adaptive_query_union_denominator:
-      String(2013265921n**8n),
+      String(PRIME**BigInt(EXTENSION_DEGREE)),
     fixed_pre_gamma_discrepancy_hypothesis_proved:false,
     trusted_executable_attested:false,
     exact_batching_polynomials_verified:false,

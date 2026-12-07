@@ -4,6 +4,7 @@
 // "Approved by tests" is never a cryptographic proof of PQ128.
 import {buildV4QuantumDossier} from '../v4/pq128-formal-dossier.mjs';
 import {compareFieldProfiles} from './field-comparison.mjs';
+import {pq128SecurityTarget} from '../qrom-research/pq128-security-target.mjs';
 export function v5ReleaseReadiness(){
  const dossier=buildV4QuantumDossier(),comparison=compareFieldProfiles();
  const conditions=Object.freeze({
@@ -35,6 +36,7 @@ export function v5ReleaseReadiness(){
  return Object.freeze({
   schema:'QUEER_V5_COMMERCIAL_RELEASE_FAIL_CLOSED_V1',
   policy:'NO_TOKEN_SALE_MAINNET_OR_PUBLIC_COMMERCIALIZATION_UNTIL_PQ128',
+  security_target:pq128SecurityTarget,
   conditions,pending,commercial_release_allowed:false,mainnet_financial_activation_allowed:false,
   security_certificate_accepted:false,arbitrary_prover_attestation_trusted:false,
   changes_to_policy_require_independent_security_review:true,

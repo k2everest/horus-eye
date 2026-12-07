@@ -61,7 +61,6 @@ fi
 [[ -r "$jemalloc" ]] ||
   { echo "MISSING_JEMALLOC: sudo apt install libjemalloc2" >&2; exit 78; }
 mkdir -m 700 -p "$dir"
-cargo generate-lockfile --manifest-path "$manifest"
 RUSTFLAGS='-C target-cpu=native' cargo build --locked --release \
   --features parallel-sha512-research --manifest-path "$manifest"
 

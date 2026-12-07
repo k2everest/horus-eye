@@ -24,6 +24,22 @@ test('smaller Q can pass conditional arithmetic but cannot certify soundness',()
   assert.equal(result.round_by_round_knowledge_proved,false);
 });
 
+test('fractional exponents cannot round an over-budget sum down to the target',()=>{
+  const result=conditionalGlobalQromBudget({
+    log2Queries:0,log2RbrFailure:128.00000000000003,hashOutputBits:173.25,
+  });
+  assert.equal(result.combined_residual_bits,128);
+  assert.equal(result.combined_residual_bits_is_approximate,true);
+  assert.equal(result.budget_comparison.rbr_bound_bits,'128');
+  assert.equal(result.budget_comparison.hash_bound_bits,'173');
+  assert.equal(result.conditional_numeric_inequality_passes,false);
+
+  const equality=conditionalGlobalQromBudget({
+    log2Queries:0,log2RbrFailure:129,hashOutputBits:129,
+  });
+  assert.equal(equality.conditional_numeric_inequality_passes,true);
+});
+
 test('margins and query budget affect terms independently',()=>{
   assert.throws(()=>conditionalGlobalQromBudget({log2Queries:129,log2RbrFailure:425}));
   assert.throws(()=>conditionalGlobalQromBudget({log2Queries:-1,log2RbrFailure:425}));

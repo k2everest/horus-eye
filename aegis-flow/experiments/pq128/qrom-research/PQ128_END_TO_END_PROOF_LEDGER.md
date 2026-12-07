@@ -3,6 +3,43 @@
 Updated: 2026-11-28. Branch: `audit/pq128-rbr-conservative-regimes`.
 **Status: HOLD_NO_GO. This is a proof-obligation ledger, not a PQ128 certificate.**
 
+## Security target V1 (2026-12-07)
+
+The lifetime experiment covers up to 2^32 adaptive receipt attempts.
+For soundness the bad event is at least one acceptance of a false
+canonical financial statement. Knowledge requires a specified efficient
+extractor and bounds acceptance without extraction of one witness for
+the same statement in its coupled experiment. Privacy uses the absolute
+difference in the probability of a distinguisher output between the
+real and simulated views with the same declared leakage. Each claim
+needs its own bound and hypotheses.
+
+The work-factor target allows 2^128 elementary gates and 2^128 total
+oracle calls and sets the error ceiling at 1/2. A separate residual
+target uses the same gate allowance, 2^64 total oracle calls and an
+error ceiling of 2^-128. Count adversary, honest protocol, extraction,
+restoration and other reduction queries against one global cap. The
+gate count requires a concrete cost model and a resource bound for
+the actual construction. The ideal oracle and its concrete hash
+instantiation are distinct assumptions.
+
+The executable [target and budget](pq128-security-target.mjs) publishes
+both profiles and requires an explicit bound and multiplicity for every
+modeled step. It sums probability bounds and composes adjacent changes
+in square roots of probabilities by the triangle inequality, with
+upward rounding on integers. Unknown counts, constants and reductions
+remain unfilled. The receipt budget supplies arithmetic once the
+hypotheses of each actual hybrid are established. If a theorem reports
+a bound for the full lifetime experiment, enter it once.
+
+The fixed-word terminal screen now searches the query count using
+exact comparisons. For the reference 2^26 evaluation domain and
+336-bit intermediate threshold, E12 and E16 need 944 queries for
+the fold and terminal terms together. The E8 fold term alone exceeds
+that budget. These are conditional bounds for the reference schedule.
+A knowledge bound still needs consistent commitment-time snapshots,
+native CheckIO, the remaining algebraic terms and quantum restoration.
+
 ## 1. Exact statement and computational language
 
 For the single-input/single-output synthetic fixture with one anchored

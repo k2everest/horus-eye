@@ -65,7 +65,6 @@ git rev-parse HEAD > "$root/work/six-sha512-source-commit.txt"
 chmod 600 "$root/work/six-sha512-source-commit.txt"
 echo 'AEGIS_SIX_SHA512_EXPERIMENTAL_PROVING_STARTED'
 echo 'Research uses SYNTHETIC notes only. Do not substitute real wallet secrets.'
-cargo generate-lockfile --manifest-path "$manifest"
 RUSTFLAGS='-C target-cpu=native' cargo build --locked --release \
   --features parallel-sha512-research --manifest-path "$manifest"
 # Pin the executable at the moment it is built, before the proof exists.

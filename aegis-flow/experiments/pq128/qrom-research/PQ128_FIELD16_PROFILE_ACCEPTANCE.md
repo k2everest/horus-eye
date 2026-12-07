@@ -71,39 +71,38 @@ P3 encoded extension arithmetic.
 
 ## 1b. Deterministic two-adic root-of-unity certificate
 
-The exact-order FFT generator constants for degrees 28 through 31,
-needed by a hypothetical Plonky3 `BinomialExtensionData<16>`,
-can be derived without guessing:
+The experimental `BinomialExtensionData<16>` uses FFT generators
+that square into the fixed BabyBear base-field root chain. Write
+`M=p^16-1` and take `u_j=t^(M/2^j)`. Each `u_j` has exact order
+`2^j` because `v2(ord(t))=31` follows from `t^16=11` and
+`v2(ord(11))=27`.
 
-  M = p^16-1, v2(M)=31,
-  g_j = t^(M/2^j) for 28 <= j <= 31.
+The individual orders leave the choice of base root undetermined.
+Here `u_27=785962251`, whereas the BabyBear FFT uses
+`31^15 mod p=440564289`. The certificate verifies that
+`u_27^49795037=440564289`. Set `g_j=u_j^49795037` for `28 <= j <= 31`.
+The exponent is odd, preserving each order, and squaring recovers
+`g_(j-1)` including at the base-field boundary.
 
-Each `g_j` has order precisely `2^j`, because
-`v2(ord(t))=31` follows from `t^16=11` and
-`v2(ord(11))=27`. Each monomial is serialized in the
-canonical basis (coefficient index, coefficient mod p):
+The canonical basis encodings are `(index, coefficient mod p)`:
 
-  j=28: (8, 929455875)
-  j=29: (12, 529583979)
-  j=30: (14, 1310212151)
-  j=31: (15, 1835875777)
+- `j=28: (8, 1996171314)`
+- `j=29: (12, 1888357945)`
+- `j=30: (6, 1864739833)`
+- `j=31: (3, 216917434)`
 
 The binomial-extension Frobenius constant candidate
 `DTH_ROOT = 11^((p-1)/16) mod p = 1400279418`
 has exact order 16.
 
-The new `babybear16-two-adic-certificate.mjs` computes these
-values dynamically using BigInt and verifies every generator
-has the specified order, rather than trusting copied tables.
-The vector test fixes the results across implementations.
+The BigInt certificate verifies both the orders and the squaring
+chain. Tests compare with the native table and independently check
+the values using reference Rust multiplication.
 
-**Crucial omission:** a full multiplicative generator of
-`E16^*` has NOT been proved, nor have the full
-`BinomialExtensionData<16>` trait, Frobenius tables,
-production random sampling and FRI/PCS compatibility been
-implemented. Declaring these five properties would be
-unsupported. No changes to the production transcript follow
-from a root-of-unity certificate alone.
+A full multiplicative generator of `E16^*` remains uncertified.
+The Rust E16 trait and PCS/WiredAir tests run in the isolated
+compatibility experiment. A versioned and audited financial proof
+profile still requires its own qualification.
 
 ## 2. Research-sizing calculation derived from pinned p3-security
 

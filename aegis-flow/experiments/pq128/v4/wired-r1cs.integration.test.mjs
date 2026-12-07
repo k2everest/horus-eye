@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {validateNativeWiredVerifierAudit} from '../qrom-research/native-verifier-audit.mjs';
 
 const enabled=process.env.AEGIS_V4_P3_INTEGRATION==='1';
 const binary=process.env.AEGIS_V4_P3_BINARY;
@@ -27,7 +28,8 @@ function publicProgram(){
   return out;
 }
 const run=(...argv)=>execFileSync(binary,argv,{encoding:'utf8',
-  timeout:90000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
+  timeout:90000,maxBuffer:argv[0]==='audit-verify-wired'?8*1024*1024:65536,
+  stdio:['ignore','pipe','pipe']});
 
 test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tampering',
   {skip:!enabled,timeout:120000},()=>{
@@ -68,6 +70,15 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     assert.equal(ok.financial_relation_proved,false);
     assert.equal(ok.aegis_target_met,false);
     assert.equal(ok.production_ready,false);
+    // Exercise the JavaScript geometry checker against the actual verifier
+    // transcript and PCS opening inventory from this same native proof.
+    const audit=JSON.parse(run('audit-verify-wired',programFile,proofFile,digest));
+    const audited=validateNativeWiredVerifierAudit(audit,report,{expectedProgramSha512:digest});
+    assert.equal(audited.structural_consistency_checked,true);
+    assert.equal(audited.query_count,report.fri_queries);
+    assert.equal(audited.conditional_fixed_oracle_gamma_root_numerator,
+      String(report.num_batched_functions-1));
+    assert.equal(audited.pq128_demonstrated,false);
     assert.equal(JSON.parse(run('verify-wired',programFile,proofFile,'aa'.repeat(64))).valid,false);
     const tampered=structuredClone(proof);
     const bytes=Buffer.from(tampered.proof,'base64');bytes[bytes.length>>1]^=1;

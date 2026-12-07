@@ -140,6 +140,12 @@ pub(crate) fn replay_verified(
     let folded_degree=full_degree.checked_mul(trace_cap).ok_or(())?;
     let recomposed_degree=(c+1).checked_mul(n).ok_or(())?-1;
     let identity_degree=folded_degree.max(n.checked_add(recomposed_degree).ok_or(())?);
+    // Native DEEP verifies quotient degree <2n. Its inverse therefore
+    // only guarantees input degree <=2n, not <2n.
+    let relaxed_trace_degree=n.checked_mul(2).ok_or(())?;
+    let relaxed_folded_degree=full_degree.checked_mul(relaxed_trace_degree).ok_or(())?;
+    let relaxed_recomposed_degree=(c+1).checked_mul(n).ok_or(())?;
+    let relaxed_identity_degree=relaxed_folded_degree.max(n.checked_add(relaxed_recomposed_degree).ok_or(())?);
     let ali_ood_audit=json!({
         "native_fold_replay_matches_quotient":true,
         "actual_lookup_columns":lookups.len(),"constraint_count":count,
@@ -148,6 +154,11 @@ pub(crate) fn replay_verified(
         "trace_rows":n,"quotient_chunks":c,"full_symbolic_degree_multiple":full_degree,
         "folded_degree_upper":folded_degree,"recomposed_degree_upper":recomposed_degree,
         "ood_identity_degree_upper":identity_degree,
+        "relaxed_deep_inverse_input_degree_upper":relaxed_trace_degree,
+        "relaxed_deep_inverse_folded_degree_upper":relaxed_folded_degree,
+        "relaxed_deep_inverse_recomposed_degree_upper":relaxed_recomposed_degree,
+        "relaxed_deep_inverse_ood_identity_degree_upper":relaxed_identity_degree,
+        "relaxed_degree_is_conditional_not_a_protocol_change":true,
         "fold_at_zeta":coeffs(&fold),"quotient_at_zeta":coeffs(&quotient),
         "full_polynomial_extraction_proved":false,"rrbr_knowledge_proved":false
     });

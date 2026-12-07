@@ -1,0 +1,52 @@
+{
+  "schema": "AEGIS_AMPLITUDE_WEIGHTED_ONLINE_V1",
+  "local": {
+    "dual": {
+      "schedules": 1530,
+      "fractional": 19530,
+      "dualExact": 24
+    },
+    "physical": {
+      "tests": 1024,
+      "physicalWins": 1024,
+      "maxRatio": 0.7913005865805179,
+      "extractionCounterexampleDefectSquared": 0.25
+    }
+  },
+  "reports": [
+    {
+      "name": "general",
+      "bits": 117.83215694067599,
+      "screenPassed": false,
+      "firstMoment": "7400007108817669709723392640579292440452781303934038594358518130420684376431456"
+    },
+    {
+      "name": "small-record-mass",
+      "bits": 123.83007499855773,
+      "screenPassed": false,
+      "firstMoment": "115792089237316195423570985008767120099874883072118360447298656258504696791040"
+    },
+    {
+      "name": "one-cap-key",
+      "bits": 122.45059873713762,
+      "screenPassed": false,
+      "firstMoment": "301260798572197688278622824291508578547919015690902146433220568762971932590080"
+    },
+    {
+      "name": "fixed-record-then-hash",
+      "bits": 124,
+      "screenPassed": false,
+      "firstMoment": null
+    },
+    {
+      "name": "fixed-half-record",
+      "bits": 119.01629380734062,
+      "screenPassed": false,
+      "firstMoment": null
+    }
+  ],
+  "metric": "squared-root-probability-difference",
+  "fullNativeBcsProved": false,
+  "physicalGlobalBoundProved": false,
+  "pq128Demonstrated": false
+}

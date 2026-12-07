@@ -432,6 +432,47 @@ fn native_extracted_open_augmented(td:&ExtractedCap,req:&ExtractRequest<'_>,indi
     Ok((rows,pf,aux))
 }
  
+// Classical basis-state reference of the clean oracle lift. The tape is
+// explicitly reversed, using the SAME XOR oracle for compute and erase.
+// This tests oracle accounting, not an elementary reversible compiler.
+fn native_lift_query_count(req:&ExtractRequest<'_>,indices:&[usize])->Result<usize,()>{
+    let max=req.dims.iter().map(|d|d.height).max().ok_or(())?;
+    if !max.is_power_of_two()||max>4096||!req.cap.len().is_power_of_two()||req.cap.len()>max||
+       indices.iter().any(|&i|i>=max)||req.dims.iter().any(|d|!d.height.is_power_of_two()||d.height<req.cap.len()||d.width==0||d.width>4096){return Err(());}
+    let depth=(max/req.cap.len()).ilog2() as usize;
+    let mut total=0usize;
+    for l in 0..=depth{
+        let occupied:std::collections::BTreeSet<_>=indices.iter().map(|i|i>>l).collect();
+        let factor=if l==0{1}else if req.dims.iter().any(|d|d.height==max>>l){3}else{1};
+        total=total.checked_add(occupied.len().checked_mul(factor).ok_or(())?).ok_or(())?;
+    }
+    Ok(total)
+}
+fn native_clean_lift_reference(req:&ExtractRequest<'_>,indices:&[usize],rows:&[Vec<Vec<F>>],
+    pf:&ExtractProof,mut oracle:impl FnMut(&'static [u8],&[u64])->D)
+    ->Result<(bool,IntermediateDigests,usize),()>{
+    let budget=native_lift_query_count(req,indices)?;
+    let mut tape:Vec<(&'static [u8],Vec<u64>,D)>=Vec::with_capacity(budget);
+    let run=native_frontier_io(req,indices,rows,pf,|tag,words|{
+        let y=oracle(tag,words);tape.push((tag,words.to_vec(),y));Ok(y)
+    });
+    if tape.len()>budget{return Err(());}
+    let accept=run.is_ok();
+    let aux=if let Ok(io)=run{
+        if io.len()!=budget{return Err(());}
+        IntermediateDigests(io.iter().map(|p|p.2).collect())
+    }else{IntermediateDigests(vec![[0;8];budget])};
+    // Pad rejecting executions to the public geometry count. Padding
+    // outputs are not copied; no validity-dependent query count.
+    while tape.len()<budget{
+        let words=vec![0;16];let y=oracle(NODE,&words);tape.push((NODE,words,y));
+    }
+    for (tag,words,mut y) in tape.into_iter().rev(){
+        let z=oracle(tag,&words);for i in 0..8{y[i]^=z[i];}
+        if y!=[0;8]{return Err(());}
+    }
+    Ok((accept,aux,2*budget))
+}
 #[test]
 fn native_multi_extract_check_open_across_base_and_extension_caps(){
     use p3_field::BasedVectorSpace;
@@ -513,6 +554,19 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
             assert_eq!(native_output_io(&req[i],&indices,&ar,&ap,&aux).unwrap(),io);
             assert!(native_database_check_io(&db,&io).is_ok());
             assert!(native_concrete_check_io(&io));
+            let mut calls=0;
+            let (accepted,lifted,count)=native_clean_lift_reference(&req[i],&indices,&ar,&ap,|tag,w|{
+                calls+=1;Sha512Words(tag).hash_iter(w.iter().copied())
+            }).unwrap();
+            assert!(accepted);assert_eq!(lifted,aux);
+            assert_eq!(count,calls);assert_eq!(count,2*io.len());
+            // Even on a malformed salt list the typed-shape budget is
+            // padded and uncomputed; no invalid aux data is exported.
+            if !indices.is_empty(){
+                let mut malformed=ap.clone();malformed.0[0][0].pop();
+                let (ok,zero,n)=native_clean_lift_reference(&req[i],&indices,&ar,&malformed,|tag,w|Sha512Words(tag).hash_iter(w.iter().copied())).unwrap();
+                assert!(!ok);assert_eq!(n,count);assert!(zero.0.iter().all(|d|*d==[0;8]));
+            }
             let mut extra=aux.clone();extra.0.push([0;8]);
             assert!(native_output_io(&req[i],&indices,&ar,&ap,&extra).is_err());
             if !aux.0.is_empty(){

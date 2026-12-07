@@ -1,0 +1,20 @@
+{
+  "schema": "AEGIS_ACTIVE_RECORD_LIFT_V1",
+  "local": {
+    "roundTrips": 16,
+    "disjoint": 100,
+    "shared": 40,
+    "geometryChecks": 3840
+  },
+  "generalBits": 117.02272007650004,
+  "scenario": {
+    "L": 228544,
+    "clean": 457088,
+    "roundtrip": 914176,
+    "includingOneForwardCheckIo": 1142720
+  },
+  "universalSublinearRootBound": false,
+  "fullCoherentCompilerImplemented": false,
+  "fullBcsProved": false,
+  "pq128Demonstrated": false
+}

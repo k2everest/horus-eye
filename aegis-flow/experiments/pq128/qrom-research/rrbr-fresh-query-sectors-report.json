@@ -1,0 +1,53 @@
+{
+  "schema": "AEGIS_FRESH_QUERY_SECTORS_V1",
+  "local": {
+    "tests": 1280,
+    "physical": 640,
+    "maxDiff": 1.3322676295501878e-15,
+    "knownTests": 1280,
+    "maxKnownScaled": 10.3125,
+    "examples": [
+      {
+        "N": 256,
+        "m": 16,
+        "knownExact": 0.04119873046875,
+        "knownScaled": 10.546875,
+        "knownExceptionalMass": 0.992431640625,
+        "worstExact": 0.664583333333334,
+        "worstCoefficient": 10.633333333333344
+      },
+      {
+        "N": 4096,
+        "m": 64,
+        "knownExact": 0.0028388500213623047,
+        "knownScaled": 11.6279296875,
+        "knownExceptionalMass": 0.9995155334472656,
+        "worstExact": 0.1821366567460309,
+        "worstCoefficient": 11.656746031745978
+      },
+      {
+        "N": 65536,
+        "m": 256,
+        "knownExact": 0.00018167775124311447,
+        "knownScaled": 11.90643310546875,
+        "knownExceptionalMass": 0.9999695420265198,
+        "worstExact": 0.046539426317401954,
+        "worstCoefficient": 11.9140931372549
+      },
+      {
+        "N": 1048576,
+        "m": 1024,
+        "knownExact": 0.00001142175096902065,
+        "knownScaled": 11.976573944091797,
+        "knownExceptionalMass": 0.9999980935826898,
+        "worstExact": 0.01169777102950574,
+        "worstCoefficient": 11.978517534213879
+      }
+    ]
+  },
+  "hypotheticalAllKnownBits": 252,
+  "universalOnlineBits": 118.41711944139718,
+  "fullReachabilityProved": false,
+  "fullBcsProved": false,
+  "pq128Demonstrated": false
+}

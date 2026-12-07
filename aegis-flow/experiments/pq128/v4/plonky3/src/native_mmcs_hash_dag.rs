@@ -226,7 +226,7 @@ fn native_small_postcard_byte_cap_fixture(){
 type ExtractProof=(Vec<Vec<Vec<F>>>,p3_merkle_tree::PrunedMerklePaths<u64,8>);
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct ExtractedRow { rows:Vec<Vec<F>>, salts:Vec<Vec<F>>, siblings:Vec<D>, records:Vec<Event> }
-#[derive(Clone)]
+#[derive(Clone,Debug,PartialEq,Eq)]
 struct ExtractedCap { rows:std::collections::BTreeMap<usize,ExtractedRow>, depth:usize }
 struct ExtractRequest<'a>{cap:Vec<D>,dims:&'a [Dimensions]}
  
@@ -463,6 +463,43 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
     req.push(ExtractRequest{cap:(0..ecap.num_roots()).map(|i|ecap[i]).collect(),dims:&flatdims});
     let extracted=native_multi_extract(&db,&req).unwrap();
     assert_eq!(extracted.len(),6);
+    // Temporal snapshot regression on the same six genuine native caps.
+    // Remove one known record, then add it back; verify that every
+    // possible label change is explained by a cap or a node half.
+    // Synthetic records below are arbitrary function-table assignments,
+    // not claimed to be evaluations of concrete SHA512.
+    let deps=|table:&[Event]|{
+        let mut s:std::collections::BTreeSet<D>=req.iter()
+            .flat_map(|r|r.cap.iter().copied()).collect();
+        for e in table.iter().filter(|e|e.domain==NODE&&e.words.len()==16){
+            let left:D=e.words[..8].try_into().unwrap();
+            let right:D=e.words[8..].try_into().unwrap();
+            s.insert(left);s.insert(right);
+        }
+        s
+    };
+    let mut revealed=0usize;
+    for e in db.iter().take(64){
+        // Remove all duplicates of this input, preserving the function table.
+        let mut sparse:Vec<_>=db.iter().filter(|v|v.domain!=e.domain||v.words!=e.words).cloned().collect();
+        let before=native_multi_extract(&sparse,&req).unwrap();
+        let allowed=deps(&sparse);
+        sparse.push(e.clone());
+        let after=native_multi_extract(&sparse,&req).unwrap();
+        assert_eq!(after,extracted);
+        if before!=after{
+            assert!(allowed.contains(&e.digest));
+            revealed+=1;
+        }
+    }
+    assert!(revealed>0);
+    let allowed=deps(&db);
+    let fresh=(0u64..).map(|i|[i;8]).find(|d|!allowed.contains(d)).unwrap();
+    let mut augmented=db.clone();
+    let new_input=(0u64..).map(|i|vec![i;16]).find(|w|!db.iter().any(|e|e.domain==NODE&&e.words==*w)).unwrap();
+    augmented.push(Event{domain:NODE,words:new_input,digest:fresh});
+    assert_eq!(native_multi_extract(&augmented,&req).unwrap(),extracted);
+
     for (i,(cap,data)) in committed.iter().enumerate(){
         assert_eq!(extracted[i].rows.len(),8);
         for indices in [vec![],vec![0],vec![3,1,3,7],(0..8).collect()]{

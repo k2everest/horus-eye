@@ -112,14 +112,14 @@ pub(crate) fn replay_verified(
     // packed lookup layout and bus-offset challenges returned by the driver.
     use p3_commit::{Pcs as _,PolynomialSpace};
     use p3_batch_stark::symbolic::{get_constraint_layout,get_symbolic_constraints};
-    let domain=replay_cfg.pcs().natural_domain_for_degree(air.rows());
+    let domain=<Pcs as p3_commit::Pcs<E,AuditedChallenger>>::natural_domain_for_degree(replay_cfg.pcs(),air.rows());
     if domain.vanishing_poly_at_point(zeta)==E::ZERO{return Err(());}
     let sels=domain.selectors_at_point(zeta);
     let opened=&proof.opened_values.instances[0];
     let ov=&opened.base_opened_values;
     let recompose=|v:&[E]|->Result<Vec<E>,()>{
         if v.len()!= (lookups.len()+1)*EXT_DIM{return Err(());}
-        v.chunks_exact(EXT_DIM).map(|c|E::from_ext_basis_coefficients(c).ok_or(())).collect()
+        v.chunks_exact(EXT_DIM).map(|c|<E as ExtensionField<F>>::from_ext_basis_coefficients(c).ok_or(())).collect()
     };
     let p_local=recompose(&opened.permutation_local)?;
     let p_next=recompose(&opened.permutation_next)?;
@@ -297,6 +297,27 @@ pub(crate) fn replay_verified(
             }
         }
         if offsets!=ladder||direct!=factored{return Err(());}
+        // Replay binary FRI with native normalized subgroup coordinates
+        // and the beta^2 injection at each lower input height.
+        let mut idx=index;
+        let mut height=global_height;
+        let mut value=*direct.get(&height).ok_or(())?;
+        for (round,(&beta,&arity)) in betas.iter().zip(&log_arities).enumerate(){
+            if arity!=1||height==0{return Err(());}
+            let siblings=proof.opening_proof.1.commit_phase_openings.get(round)
+                .ok_or(())?.sibling_values.get(qi).ok_or(())?;
+            if siblings.len()!=1{return Err(());}
+            let (lo,hi)=if idx&1==0{(value,siblings[0])}else{(siblings[0],value)};
+            idx>>=1;height-=1;
+            let rev=if height==0{0}else{idx.reverse_bits()>>(usize::BITS as usize-height)};
+            let s=E::from(F::two_adic_generator(height+1).exp_u64(rev as u64));
+            let half=E::from(F::from_u32(2)).inverse();
+            value=(lo+hi)*half+beta*(lo-hi)*half*s.inverse();
+            if let Some(&injected)=direct.get(&height){value+=beta*beta*injected;}
+        }
+        if height!=LOG_BLOWUP||proof.opening_proof.1.final_poly.len()!=1||
+            value!=proof.opening_proof.1.final_poly[0]{return Err(());}
+
         // Native constant-height case requires zero, not merely a
         // degree-zero polynomial. This is checked in open_inputs.
         if direct.get(&LOG_BLOWUP).is_some_and(|v|*v!=E::ZERO){return Err(());}
@@ -308,6 +329,7 @@ pub(crate) fn replay_verified(
         "max_ladder":max_ladder,"gamma_root_bound":max_ladder.saturating_sub(1),
         "authenticated_query_column_terms_checked":checked,
         "columnwise_equals_factored":true,
+        "native_fri_fold_replay_matches_final_constant":true,
         "native_fri_fold_equivalence_proved":false,
         "fixed_decoded_polynomials_assumed":true,
         "rrbr_knowledge_proved":false,"pq128_demonstrated":false

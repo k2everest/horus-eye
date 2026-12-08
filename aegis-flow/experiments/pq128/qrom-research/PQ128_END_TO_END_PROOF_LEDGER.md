@@ -8,8 +8,9 @@ Updated: 2026-11-28. Branch: `audit/pq128-rbr-conservative-regimes`.
 The lifetime experiment covers up to 2^32 adaptive receipt attempts.
 For soundness the bad event is at least one acceptance of a false
 canonical financial statement. Knowledge requires a specified efficient
-extractor and bounds acceptance without extraction of one witness for
-the same statement in its coupled experiment. Privacy uses the absolute
+extractor and bounds the probability of at least one acceptance without
+extraction of a witness for that same statement in its coupled
+experiment. Privacy uses the absolute
 difference in the probability of a distinguisher output between the
 real and simulated views with the same declared leakage. Each claim
 needs its own bound and hypotheses.
@@ -24,13 +25,26 @@ the actual construction. The ideal oracle and its concrete hash
 instantiation are distinct assumptions.
 
 The executable [target and budget](pq128-security-target.mjs) publishes
-both profiles and requires an explicit bound and multiplicity for every
-modeled step. It sums probability bounds and composes adjacent changes
-in square roots of probabilities by the triangle inequality, with
-upward rounding on integers. Unknown counts, constants and reductions
-remain unfilled. The receipt budget supplies arithmetic once the
-hypotheses of each actual hybrid are established. If a theorem reports
-a bound for the full lifetime experiment, enter it once.
+both profiles. Its conditional calculator covers the knowledge game.
+It requires an explicit bound and multiplicity for every modeled step.
+It sums probability bounds and composes adjacent changes in square roots
+of probabilities by the triangle inequality, with upward rounding on
+integers. All terms in one calculation share an explicit scope:
+
+- For `per_attempt`, each hybrid must establish its bound uniformly
+  over every reachable prior history and residual adversary state.
+  The calculator composes one attempt and then applies the union bound
+  across the declared number of adaptive attempts. For 2^32 attempts,
+  a per-attempt bound of 2^-128 gives a lifetime upper bound of 2^-96.
+- For `whole_lifetime`, each hybrid already addresses the event of any
+  failed extraction over the declared attempts. Enter multiplicities
+  over that lifetime. There is no additional per-attempt factor.
+
+Query and gate counts in both modes are totals over the entire coupled
+experiment. A conditional numeric pass describes the input scenario.
+The uniformity of a per-attempt bound, the scope of a lifetime theorem,
+extractor efficiency, and separate bounds for soundness and privacy
+remain proof obligations. Unknown costs and reductions remain unfilled.
 
 The fixed-word terminal screen now searches the query count using
 exact comparisons. For the reference 2^26 evaluation domain and

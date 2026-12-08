@@ -20,7 +20,7 @@ export const pq128SecurityTarget = Object.freeze({
   residual: target('residual-q64', 64, 128, 128),
   games: Object.freeze({
     soundness: 'At least one accepted receipt for a false canonical financial statement.',
-    knowledge: 'Acceptance without recovery by the specified extractor of one valid witness for the same statement. Quantify extractor efficiency and knowledge error.',
+    knowledge: 'At least one acceptance without recovery by the specified extractor of a valid witness for that same statement. Quantify extractor efficiency and knowledge error.',
     privacy: 'Absolute difference in distinguisher success between real and simulated public views, given the same declared leakage.',
   }),
   oracle_model: 'One shared ideal quantum-accessible hash oracle with domain-separated encodings.',
@@ -59,18 +59,25 @@ function checkedBound(term) {
 const roundUp = (numerator, denominator) => (numerator + denominator - 1n) / denominator;
 const cap = (value, upper) => value > upper ? upper : value;
 
-// Conditional accounting for one security game. Probability terms must
+// Conditional accounting for the knowledge game. Probability terms must
 // bound failure in the base experiment or be additive hybrid errors.
 // Squared adjacent terms must bound |sqrt(p_next) - sqrt(p_prev)|^2.
 // A probability bound can also be moved outside the square as an adjacent
 // change in p only if its placement in the actual hybrid chain is proved.
 // We conservatively put all additive terms inside the base square root.
+// All terms must cover the same scope. A per-attempt bound must hold for
+// every reachable prior history and residual adversary state. Whole-lifetime
+// terms must already bound the event for the full declared set of attempts.
 export function assessConditionalReceiptBudget({
-  targetId, receiptAttempts = null, queryCounts = {}, elementaryQuantumGates = null, bounds = {},
+  targetId, game = 'knowledge', boundScope = null, receiptAttempts = null,
+  queryCounts = {}, elementaryQuantumGates = null, bounds = {},
 } = {}) {
   const profile = [pq128SecurityTarget.work_factor, pq128SecurityTarget.residual]
     .find(candidate => candidate.id === targetId);
   if (!profile) throw new TypeError('UNKNOWN_PQ128_TARGET');
+  if (game !== 'knowledge') throw new TypeError('UNSUPPORTED_RECEIPT_BUDGET_GAME');
+  if (boundScope !== null && !['per_attempt', 'whole_lifetime'].includes(boundScope))
+    throw new TypeError('UNKNOWN_RECEIPT_BOUND_SCOPE');
 
   if (Object.keys(queryCounts).some(label => !queryPhases.includes(label)) ||
       Object.keys(bounds).some(label => !boundLabels.includes(label)))
@@ -98,20 +105,31 @@ export function assessConditionalReceiptBudget({
   }
   if (receiptAttempts === null) missing.push('receipt_attempts');
   else checkedCount(receiptAttempts);
+  if (boundScope === null) missing.push('bound_scope');
   if (elementaryQuantumGates === null) missing.push('elementary_quantum_gates');
   else checkedCount(elementaryQuantumGates);
 
   const allTermsPresent = !missing.some(label => label.startsWith('bounds.'));
-  const totalBound = allTermsPresent
+  const singleScopeBound = allTermsPresent
     ? cap((ceilSqrt(cap(base, scaleSquared)) + rootChanges) ** 2n, scaleSquared)
     : null;
+  let totalBound = null;
+  if (singleScopeBound !== null && boundScope !== null && receiptAttempts !== null) {
+    // Apply the union bound after composing the complete per-attempt hybrid.
+    // This remains valid for adaptive attempts under the uniform premise.
+    const repetitions = boundScope === 'per_attempt' ? receiptAttempts : 1n;
+    totalBound = cap(singleScopeBound * repetitions, scaleSquared);
+  }
   const withinResourceBudget = missing.length === 0 &&
     globalQueries <= BigInt(profile.max_oracle_queries) &&
     receiptAttempts <= BigInt(pq128SecurityTarget.lifetime_adaptive_receipt_attempts) &&
     elementaryQuantumGates <= BigInt(profile.max_elementary_quantum_gates);
   return {
-    schema: 'AEGIS_CONDITIONAL_RECEIPT_BUDGET_V1',
+    schema: 'AEGIS_CONDITIONAL_RECEIPT_BUDGET_V2',
     target: profile,
+    game,
+    bound_scope: boundScope,
+    receipt_attempts: receiptAttempts === null ? null : receiptAttempts.toString(),
     missing,
     total_oracle_queries: missing.some(label => label.startsWith('queries.')) ? null : globalQueries.toString(),
     conditional_failure_upper_bound: totalBound === null ? null : {
@@ -119,6 +137,7 @@ export function assessConditionalReceiptBudget({
     },
     conditional_numeric_pass: withinResourceBudget && totalBound !== null &&
       (totalBound << BigInt(profile.maximum_failure_bits)) <= scaleSquared,
+    bound_scope_applicability_proved: false,
     adaptive_hybrid_applicability_proved: false,
     extractor_multiplicity_verified: false,
     pq128_demonstrated: false,

@@ -73,12 +73,25 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     // Exercise the JavaScript geometry checker against the actual verifier
     // transcript and PCS opening inventory from this same native proof.
     const audit=JSON.parse(run('audit-verify-wired',programFile,proofFile,digest));
+    const proofDigest=createHash('sha512').update(Buffer.from(proof.proof,'base64')).digest('hex');
+    assert.equal(audit.proof_sha512,proofDigest);
     const audited=validateNativeWiredVerifierAudit(audit,report,{expectedProgramSha512:digest});
     assert.equal(audited.structural_consistency_checked,true);
     assert.equal(audited.query_count,report.fri_queries);
     assert.equal(audited.conditional_fixed_oracle_gamma_root_numerator,
       String(report.num_batched_functions-1));
     assert.equal(audited.pq128_demonstrated,false);
+    if(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT){
+      const evidence={
+        fixture:'three-gate-public-boolean-program',
+        program_sha512:digest,
+        proof_sha512:proofDigest,
+        packed_lookup_columns:audit.typed_replay.ali_ood_audit.actual_lookup_columns,
+        num_batched_functions:report.num_batched_functions,
+        validation:audited,
+      };
+      writeFileSync(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT,JSON.stringify(evidence,null,2));
+    }
     assert.equal(JSON.parse(run('verify-wired',programFile,proofFile,'aa'.repeat(64))).valid,false);
     const tampered=structuredClone(proof);
     const bytes=Buffer.from(tampered.proof,'base64');bytes[bytes.length>>1]^=1;

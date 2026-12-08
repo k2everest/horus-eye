@@ -9,8 +9,10 @@ the shape.
 
 `deriveWiredScheduleFromNativeReport(report,{expectedProgramSha512})` now:
 - requires an independently supplied expected, lowercase 128-hex program digest and exact match to report;
-- requires the single-instance, one-lookup, hiding BabyBear^8, 320-query,
-  zero-PoW geometry pinned in `wired_r1cs.rs` / `main.rs`;
+- requires the pinned hiding BabyBear^8 profile with one AIR, one LogUp bus,
+  four interactions packed into three fraction columns, 320 queries and zero PoW.
+  The permutation opens the three fractions and one accumulator at each of two points.
+  With eight quotient chunks the complete PCS batch uses 244 powers;
 - invokes the already established geometry validator
   `matchNativeHidingDegreeReport`, which rejects changes to ZK doubling,
   quotient chunks, FRI fold arity, Merkle matrix height, committed polynomial

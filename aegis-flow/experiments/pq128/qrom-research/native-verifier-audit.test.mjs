@@ -19,8 +19,8 @@ const report=()=>{
     schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',
     program_sha512:digest,trace_rows:4096,constraint_degree:3,
     constraint_full_selector_degree:4,constraints:20,
-    hiding_fri:true,fri_blowup:8,fri_queries:320,num_lookups:1,
-    num_batched_functions:212,logup_field_bits_floor:247,
+    hiding_fri:true,fri_blowup:8,fri_queries:320,num_lookup_interactions:4,num_lookups:3,
+    num_batched_functions:244,logup_field_bits_floor:247,
     plonky3_field16_implemented:false,pq128_demonstrated:false,
     production_ready:false,num_quotient_chunks:8,
     committed_degree_geometry:{...p.committed_degree_geometry,
@@ -57,15 +57,15 @@ const audit=()=>{
   const zeta=named.zeta.babybear_coefficients;
   const zetaNext=zeta.map(value=>Number(BigInt(value)*0x4c734715n%2013265921n));
   // Concrete inventory: 16 random, 10 main, 8*16 quotient, 10 public,
-  // and 24 powers at each of the two permutation openings.
+  // and 40 powers at each of the two permutation openings.
   let offset=0;
   const terms=[
     [0,0,0,16,8,zeta],
     [1,0,0,10,8,zeta],
     ...Array.from({length:8},(_,i)=>[2,i,0,16,8,zeta]),
     [3,0,0,10,0,zeta],
-    [4,0,0,24,8,zeta],
-    [4,0,1,24,8,zetaNext],
+    [4,0,0,40,8,zeta],
+    [4,0,1,40,8,zetaNext],
   ].map(([commitment_index,matrix_index,opening_index,polynomial_count,hiding_random_codewords,point])=>{
     const alpha_ladder_offset=offset;
     offset+=polynomial_count;
@@ -80,6 +80,7 @@ const audit=()=>{
       type_name:'usize',value:String(i),bits:16}))].map((e,seq)=>({...e,seq})),
     named_verifier_challenges:named,
     typed_replay:{
+      ali_ood_audit:{actual_lookup_columns:3},
       schema:'AEGIS_VERIFIER_TYPED_TRANSCRIPT_REPLAY_V1',
       native_transcript_bytes_and_samples_consistent:true,
       fri_query_indices:indices,
@@ -131,12 +132,12 @@ test('real-verifier JSON schema has fail-closed query/geometry validation',()=>{
   assert.equal(r.structural_consistency_checked,true);
   assert.equal(r.trusted_executable_attested,false);
   assert.equal(r.quantum_extraction_proved,false);
-  assert.equal(r.conditional_fixed_oracle_gamma_root_numerator,'211');
+  assert.equal(r.conditional_fixed_oracle_gamma_root_numerator,'243');
   assert.equal(r.conditional_fixed_oracle_gamma_root_denominator,
     String(2013265921n**8n));
   assert.equal(r.fixed_pre_gamma_discrepancy_hypothesis_proved,false);
   assert.equal(r.conditional_gamma_adaptive_query_union_numerator,
-    String(211n*65536n));
+    String(243n*65536n));
   assert.equal(r.conditional_gamma_adaptive_query_union_denominator,
     String(2013265921n**8n));
 });
@@ -201,6 +202,7 @@ test('reject false attestations and adversarial changes in geometry',()=>{
     a=>a.named_verifier_challenges.lookup_alpha.babybear_coefficients[0]++,
     a=>a.typed_replay.pcs_batch_gamma_basis[0]++,
     a=>a.typed_replay.fri_query_indices[0]++,
+    a=>a.typed_replay.ali_ood_audit.actual_lookup_columns++,
     a=>a.typed_replay.batch_polynomial_terms[0].hiding_random_codewords=7,
     a=>a.typed_replay.batch_polynomial_terms[0].alpha_ladder_offset=1,
     a=>a.typed_replay.batch_ladder_lengths_by_height["16"]=10,

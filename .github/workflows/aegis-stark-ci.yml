@@ -185,6 +185,7 @@ jobs:
           AEGIS_V4_P3_INTEGRATION: '1'
           AEGIS_V4_P3_BINARY: ${{ github.workspace }}/aegis-flow/experiments/pq128/v4/plonky3/target/release/aegis-v4-plonky3-lab
           AEGIS_V4_RBR_OUTPUT: aegis-v4-wired-rbr.json
+          AEGIS_V4_VERIFIER_AUDIT_OUTPUT: aegis-v4-wired-verifier-audit.json
         run: node --test aegis-flow/experiments/pq128/v4/plonky3.integration.test.mjs aegis-flow/experiments/pq128/v4/financial53.integration.test.mjs aegis-flow/experiments/pq128/v4/single-transfer.integration.test.mjs aegis-flow/experiments/pq128/v4/wired-r1cs.integration.test.mjs
       - name: Distinguish measured lookup-aware algebraic RBR from external SHA512 commitment cap
         run: |
@@ -226,6 +227,7 @@ jobs:
             aegis-v4-amount53-rbr.json
             aegis-v4-wired-rbr.json
             aegis-v4-wired-rbr-audited.json
+            aegis-v4-wired-verifier-audit.json
             aegis-v4-hiding-degree-audit.json
           if-no-files-found: error
           retention-days: 3
@@ -289,7 +291,6 @@ jobs:
   # Test against an isolated temporary source patch; never alter consensus
   # dependencies, publish a fake PQ128 guarantee, or weaken normal CI.
   plonky3-v4-babybear16-patched-spike:
-    needs: [plonky3-v4-laboratory]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

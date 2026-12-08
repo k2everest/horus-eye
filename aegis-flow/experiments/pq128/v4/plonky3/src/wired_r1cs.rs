@@ -292,10 +292,23 @@ pub(crate) fn wired_security_report(program_bytes:&[u8])->Result<serde_json::Val
     let rows=air.rows();
     let committed_log_degree=rows.ilog2() as usize+is_zk;
     let committed_degree=rows.checked_shl(is_zk as u32).ok_or(())?;
-    let lookups=Lookups::<F>::from_air::<crate::E,_>(&air);
-    if lookups.is_empty(){return Err(());}
+    // Mirror the default packing in pinned batch-stark/common.rs. Generating
+    // an entire preprocessing commitment just to measure the public AIR
+    // would allocate matrices proportional to the financial trace length.
+    use p3_commit::{Pcs,PolynomialSpace};
+    use p3_batch_stark::symbolic::get_log_num_quotient_chunks_for_domain;
+    let domain=<crate::Pcs as Pcs<crate::E,crate::Chall>>::natural_domain_for_degree(config.pcs(),rows);
     let layout=AirLayout::from_air::<F>(&air);
     let lookup_gadget=LogUpGadget::new();
+    let unpacked=Lookups::<F>::from_air::<crate::E,_>(&air);
+    let num_interactions:usize=unpacked.iter().map(|lookup|lookup.elements.len()).sum();
+    if num_interactions==0{return Err(());}
+    let unpacked_log_chunks=get_log_num_quotient_chunks_for_domain::<F,crate::E,_,_>(
+        &air,layout,domain,&unpacked,is_zk,&lookup_gadget);
+    let free_budget=(1usize<<unpacked_log_chunks)+1-is_zk;
+    let lookups=unpacked.pack_same_bus_with_degree(free_budget,|lookup|
+        lookup_gadget.constraint_degree_with_transition(lookup,domain.transition_degree_multiple()));
+
     let constraint_layout=get_constraint_layout::<F,crate::E,_,_>(
         &air,layout,&lookups,&lookup_gadget);
     let degree=get_max_constraint_degree::<F,crate::E,_,_>(
@@ -339,7 +352,7 @@ pub(crate) fn wired_security_report(program_bytes:&[u8])->Result<serde_json::Val
         log_blowup:crate::LOG_BLOWUP,log_final_poly_len:0,max_log_arity:1,
         num_queries:crate::QUERIES,commit_pow_bits:0,query_pow_bits:0,
     };
-    let interactions=LogUpAir{num_interactions:4,max_message_width:2};
+    let interactions=LogUpAir{num_interactions,max_message_width:2};
     let logup=security_term(&interactions,&shape,&GrindingSites::NONE).ok_or(())?;
     let rbr=proven_security_report(&regime,&params,&shape,&[logup],&GrindingSites::NONE);
     // Counterfactual research sizing: SAME *compiled* program constraint
@@ -415,6 +428,7 @@ pub(crate) fn wired_security_report(program_bytes:&[u8])->Result<serde_json::Val
         "schema":"AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1",
         "program_sha512":digest,"trace_rows":air.rows(),
         "num_lookups":lookups.len(),
+        "num_lookup_interactions":num_interactions,
         "constraints":params.num_constraints,
         "constraint_degree":params.max_constraint_degree,
         "constraint_full_selector_degree":full_selector_degree,
@@ -937,6 +951,9 @@ mod tests{
         let report=wired_security_report(&circuit_bytes(&air)).unwrap();
         assert!(report["constraint_full_selector_degree"].as_u64().unwrap()>=
             report["constraint_degree"].as_u64().unwrap());
+        assert_eq!(report["num_lookups"],data.common.lookups[0].len());
+        assert_eq!(report["num_lookup_interactions"],data.common.lookups[0].iter()
+            .map(|lookup|lookup.elements.len()).sum::<usize>());
         let geometry=&report["committed_degree_geometry"];
         let shadow=&report["counterfactual_field16_rbr"];
         assert_eq!(shadow["status"],"SHADOW_RESEARCH_ONLY_NOT_AN_IMPLEMENTED_P3_FIELD");

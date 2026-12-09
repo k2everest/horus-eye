@@ -115,6 +115,33 @@ final mismatch of all earlier records, no union over roots
 or checkpoints. The shared oracle may have unrelated domains
 since only native node input halves can affect this extraction.
 
+### Commitment epochs
+
+An epoch of L consecutive queries starts after a global prefix of a
+queries. All histories in that epoch must have at most R live cap
+roots. Recording another commitment starts a new epoch. The
+Cauchy-Schwarz inequality bounds the added mismatch amplitude in
+that epoch by
+
+    L * sqrt(6 * (R + 2a + L - 1) / N).
+
+Indeed the average of R + 2j for j = a through a + L - 1 is
+R + 2a + L - 1. The triangle inequality adds the epoch amplitudes
+before squaring. If R is zero the consistency predicate is trivial
+and the added amplitude is zero. Those queries still advance a.
+They can populate the compressed database before the first cap.
+An append without subsequent queries introduces no additional
+mismatch when the new record is copied correctly.
+
+`snapshotEpochBudget` verifies the numeric schedule and rounds each
+epoch amplitude upward in integer arithmetic. It takes the minimum
+with the original fixed-root envelope and one. A protocol must
+separately justify the epoch lengths and root ceilings uniformly
+over adaptive histories. Operations that modify the compressed
+database during extraction or restoration still require a reduction
+and resource accounting. This calculation bounds final mismatch
+inside the immutable-record experiment.
+
 Optional MONITORED experiment: at prescribed checkpoints,
 append a sticky failure flag, equal to previous flag OR
 current mismatch, without deleting prior flags (reversible

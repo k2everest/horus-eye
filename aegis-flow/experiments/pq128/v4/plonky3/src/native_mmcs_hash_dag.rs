@@ -219,7 +219,7 @@ fn native_small_postcard_byte_cap_fixture(){
     }
 }
 
- 
+
 // Database-only classical MultiExtract reference for native power-of-two
 // salted MMCS. No prover data, opening bytes, RNG or hash queries in extraction.
 // Kept in the research test module to avoid exposing private witness material.
@@ -229,7 +229,7 @@ struct ExtractedRow { rows:Vec<Vec<F>>, salts:Vec<Vec<F>>, siblings:Vec<D>, reco
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct ExtractedCap { rows:std::collections::BTreeMap<usize,ExtractedRow>, depth:usize }
 struct ExtractRequest<'a>{cap:Vec<D>,dims:&'a [Dimensions]}
- 
+
 fn database_preimage<'a>(db:&'a [Event],domain:&[u8],digest:D,words:usize)->Option<&'a Event>{
     db.iter().filter(|e|e.domain==domain&&e.digest==digest&&e.words.len()==words)
         .min_by(|a,b|a.words.cmp(&b.words))
@@ -315,7 +315,7 @@ fn native_extracted_open(td:&ExtractedCap,indices:&[usize])->Result<(Vec<Vec<Vec
     }
     Ok((rows,(salts,p3_merkle_tree::PrunedMerklePaths{sibling_hashes})))
 }
- 
+
 // Independent bottom-up Check^D, no hash calls. The input is the
 // native compact opening, not the extractor's private trapdoor.
 // The trace of lookups is an audit for a future OutputIO witness.
@@ -431,7 +431,7 @@ fn native_extracted_open_augmented(td:&ExtractedCap,req:&ExtractRequest<'_>,indi
     native_database_check_io(&selected,&fixed)?;
     Ok((rows,pf,aux))
 }
- 
+
 // Classical basis-state reference of the clean oracle lift. The tape is
 // explicitly reversed, using the SAME XOR oracle for compute and erase.
 // This tests oracle accounting, not an elementary reversible compiler.

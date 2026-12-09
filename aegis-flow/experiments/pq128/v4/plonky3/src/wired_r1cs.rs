@@ -1220,7 +1220,7 @@ mod tests{
     }
 }
 
- 
+
 // Exact first knowledge reduction for the Boolean wire relation. Input is
 // the full ORIGINAL trace on the trusted execution domain, NOT LDE samples,
 // randomized codewords, or a proof-controlled partial opening.
@@ -1297,7 +1297,7 @@ fn rrbr_first_lookup_knowledge_state_native_gate_relation(){
     assert!(!rrbr_original_relation(&air,&rrbr_extract_wire_witness(&air,&trace).unwrap()));
 }
 
- 
+
 // Exact native domain-row constraint bridge. The lookup layout is supplied
 // by CommonData, not assumed to be one merged fraction column.
 #[cfg(test)]

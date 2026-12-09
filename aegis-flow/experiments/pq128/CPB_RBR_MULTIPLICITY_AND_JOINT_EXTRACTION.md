@@ -22,6 +22,23 @@ code. For H=26 and final log domain 3, there are 23 binary folds,
 at 320 queries (14336 for the unintegrated 512-query candidate).
 These are public geometry examples, not an executed financial proof.
 
+The native audit also counts the distinct leaf hashes and internal
+hashes needed to check each batch, using the actual cap size and
+sampled positions. At a level containing k occupied children and p
+occupied parents, the pruned opening supplies exactly 2p - k boundary
+digests. The audit compares their total with the deserialized proof.
+A matrix-height injection adds one leaf hash and one compression per
+affected parent. The same-height WiredAir profile has no such
+injections. Its JavaScript audit independently computes the counts
+from the observed indices. Each operation contributes two modeled
+oracle calls in a clean CheckIO lift, one forward and one in reverse.
+
+The counts aggregate over all input and FRI batches in the accepted
+receipt under audit. They provide the cost of the terminal CheckIO
+schedule in that reference model. They do not establish its quantum
+equivalence or count adaptive extraction or restoration calls. The
+audit reports those costs as unknown.
+
 ## Do not identify cap count with CPB calls
 Chiesa et al., Quantum Rewinding for IOP-Based Succinct Arguments,
 ePrint 2025/947, Lemma 5.1 and Sec. 6.2: the interactive compiler

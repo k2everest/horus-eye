@@ -223,7 +223,7 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     publicIndex:3,foldArities:f.log_arities,globalHeight:h,indices:bits,
   });
   const nativeInventory=typed.mmcs_cpb_inventory;
-  assert(nativeInventory?.schema==='AEGIS_NATIVE_MMCS_CPB_INVENTORY_V1'&&
+  assert(nativeInventory?.schema==='AEGIS_NATIVE_MMCS_CPB_INVENTORY_V2'&&
     nativeInventory.input_commitments===matrixCounts.length&&
     nativeInventory.fri_commitments===f.fold_count&&
     nativeInventory.multiproof_batches===inventory.multiproofBatches&&
@@ -235,6 +235,7 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     Array.isArray(nativeInventory.commitments)&&
     nativeInventory.commitments.length===inventory.commits.length,
     'MMCS_INVENTORY');
+  let cleanCheckIoCalls=0;
   for(const [i,expected] of inventory.commits.entries()){
     const entry=nativeInventory.commitments[i];
     const matrices=expected.kind==='pcs_input'?matrixCounts[expected.index]:1;
@@ -244,13 +245,33 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
       entry.rows===expected.rows&&entry.query_slots===expected.querySlots&&
       entry.distinct_projected_rows===expected.distinctProjectedRows,
       'MMCS_COMMITMENT_GEOMETRY');
+    // All matrices in each supported batch share a height. The pinned
+    // binary MMCS caps at eight roots and prunes duplicate parent paths.
+    const capLog=Math.min(3,expected.logRows);
+    const project=globalShift=>new Set(bits.map(index=>index>>globalShift)).size;
+    let children=expected.distinctProjectedRows;
+    let nodes=0;
+    let boundary=0;
+    for(let log=expected.logRows-1;log>=capLog;log--){
+      const parents=project(h-log);
+      nodes+=parents;
+      boundary+=2*parents-children;
+      children=parents;
+    }
+    const cost=entry.opening_cost;
+    const calls=2*(expected.distinctProjectedRows+nodes);
+    assert(cost?.cap_roots===2**capLog&&cost.leaf_hashes===expected.distinctProjectedRows&&
+      cost.node_hashes===nodes&&cost.boundary_hashes===boundary&&
+      cost.clean_checkio_oracle_calls===calls,'MMCS_OPENING_COST');
+    cleanCheckIoCalls+=calls;
+
   }
   assert(audit.batching?.exact_batch_denominator_polynomials_exported===false&&
     audit.whole_verifier_byte_transcript_equivalence_proved===false&&
     audit.quantum_vector_commitment_extraction_proved===false&&
     audit.cms_round_by_round_knowledge_proved===false&&
     audit.pq128_demonstrated===false&&audit.production_ready===false,'FALSE_CLAIM');
-  return freeze({schema:'AEGIS_NATIVE_WIRED_VERIFIER_AUDIT_VALIDATION_V2',
+  return freeze({schema:'AEGIS_NATIVE_WIRED_VERIFIER_AUDIT_VALIDATION_V3',
     structural_consistency_checked:true,
     query_count:bits.length,
     source_observed_query_width:f.query_index_bits,
@@ -261,6 +282,9 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     private_multiproof_batches:inventory.privateBatches,
     authenticated_row_slots:inventory.authenticatedRowSlots,
     distinct_projected_rows:inventory.distinctProjectedRows,
+    modeled_clean_checkio_oracle_calls:cleanCheckIoCalls,
+    quantum_extraction_oracle_calls:null,
+    quantum_state_restoration_oracle_calls:null,
     actual_quantum_cpb_invocations:null,
     conditional_fixed_oracle_gamma_root_numerator:String(conditionalRoots),
     conditional_fixed_oracle_gamma_root_denominator:

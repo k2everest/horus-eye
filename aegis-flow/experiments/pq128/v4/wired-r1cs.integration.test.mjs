@@ -84,6 +84,10 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     assert.equal(audited.private_multiproof_batches,17);
     assert.equal(audited.authenticated_row_slots,5760);
     assert.equal(audited.actual_quantum_cpb_invocations,null);
+    assert.equal(audited.quantum_extraction_oracle_calls,null);
+    assert.equal(audited.quantum_state_restoration_oracle_calls,null);
+    assert.ok(audited.modeled_clean_checkio_oracle_calls>2*audited.distinct_projected_rows);
+    assert.equal(audited.modeled_clean_checkio_oracle_calls%2,0);
     assert.equal(audited.pq128_demonstrated,false);
     if(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT){
       const evidence={
@@ -95,6 +99,7 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
         validation:audited,
       };
       writeFileSync(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT,JSON.stringify(evidence,null,2));
+      console.log('AEGIS_WIRED_MODELED_CHECKIO_CALLS='+audited.modeled_clean_checkio_oracle_calls);
     }
     assert.equal(JSON.parse(run('verify-wired',programFile,proofFile,'aa'.repeat(64))).valid,false);
     const tampered=structuredClone(proof);

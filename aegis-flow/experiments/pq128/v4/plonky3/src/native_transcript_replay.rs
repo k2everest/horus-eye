@@ -60,6 +60,47 @@ fn params()->FriParameters<()> {
     }
 }
 
+// Reconstruct hash operations and the pruned boundary from the public
+// multiproof shape. The clean lift charges one forward and one inverse
+// call per operation. This does not perform extraction or restoration.
+fn mmcs_opening_cost(
+    indices: &std::collections::BTreeSet<usize>,
+    height: usize,
+    cap_roots: usize,
+    matrix_heights: &[usize],
+    actual_boundary: usize,
+) -> Result<Value, ()> {
+    if !cap_roots.is_power_of_two() || cap_roots.ilog2() as usize > height {
+        return Err(());
+    }
+    let depth = height - cap_roots.ilog2() as usize;
+    let mut leaf = indices.len();
+    let mut node = 0;
+    let mut boundary = 0;
+    let mut children = indices.len();
+    for level in 1..=depth {
+        let parents = indices.iter().map(|index| index >> level)
+            .collect::<std::collections::BTreeSet<_>>().len();
+        node += parents;
+        boundary += 2 * parents - children;
+        if matrix_heights.contains(&(height - level)) {
+            leaf += parents;
+            node += parents;
+        }
+        children = parents;
+    }
+    if boundary != actual_boundary {
+        return Err(());
+    }
+    Ok(json!({
+        "cap_roots": cap_roots,
+        "leaf_hashes": leaf,
+        "node_hashes": node,
+        "boundary_hashes": boundary,
+        "clean_checkio_oracle_calls": 2 * (leaf + node),
+    }))
+}
+
 /// Replays the entire transcript using public typed drivers. All shape and
 /// opening checks are performed by the original verify_batch *before* entry.
 /// The replay must agree with the actual observed native challenger events;
@@ -352,7 +393,9 @@ pub(crate) fn replay_verified(
     let mut row_slots=0usize;
     let mut distinct_rows=0usize;
     for (ci,claim) in claims.iter().enumerate(){
-        let h=claim.matrices.iter().map(|m|m.domain.size().ilog2() as usize+LOG_BLOWUP).max().ok_or(())?;
+        let matrix_heights: Vec<_> = claim.matrices.iter()
+            .map(|m| m.domain.size().ilog2() as usize + LOG_BLOWUP).collect();
+        let h = *matrix_heights.iter().max().ok_or(())?;
         let unique:std::collections::BTreeSet<_>=indices.iter().map(|&q|q>>(global_height-h)).collect();
         row_slots=row_slots.checked_add(indices.len()).ok_or(())?;
         distinct_rows=distinct_rows.checked_add(unique.len()).ok_or(())?;
@@ -361,7 +404,11 @@ pub(crate) fn replay_verified(
             "public_preprocessed":preprocessed_index==Some(ci),
             "log_rows":h,"rows":1usize.checked_shl(h as u32).ok_or(())?,
             "matrix_count":claim.matrices.len(),
-            "query_slots":indices.len(),"distinct_projected_rows":unique.len()
+            "query_slots":indices.len(),"distinct_projected_rows":unique.len(),
+            "opening_cost":mmcs_opening_cost(
+                &unique, h, claim.commitment.num_roots(), &matrix_heights,
+                input[ci].opening_proof.1.sibling_hashes.len(),
+            )?
         }));
     }
     let mut h=global_height;
@@ -373,13 +420,17 @@ pub(crate) fn replay_verified(
         mmcs_rows.push(json!({
             "kind":"fri_fold","commitment_index":i,"public_preprocessed":false,
             "log_rows":h,"rows":1usize.checked_shl(h as u32).ok_or(())?,
-            "matrix_count":1,"query_slots":indices.len(),"distinct_projected_rows":unique.len()
+            "matrix_count":1,"query_slots":indices.len(),"distinct_projected_rows":unique.len(),
+            "opening_cost":mmcs_opening_cost(
+                &unique, h, proof.opening_proof.1.commit_phase_commits.get(i).ok_or(())?.num_roots(), &[h],
+                proof.opening_proof.1.commit_phase_openings.get(i).ok_or(())?.opening_proof.1.sibling_hashes.len(),
+            )?
         }));
     }
     if proof.opening_proof.1.input_openings.len()!=claims.len()||
         proof.opening_proof.1.commit_phase_openings.len()!=log_arities.len() {return Err(());}
     let mmcs_cpb_inventory=json!({
-        "schema":"AEGIS_NATIVE_MMCS_CPB_INVENTORY_V1",
+        "schema":"AEGIS_NATIVE_MMCS_CPB_INVENTORY_V2",
         "input_commitments":claims.len(),"fri_commitments":log_arities.len(),
         "multiproof_batches":mmcs_rows.len(),"authenticated_row_slots":row_slots,
         "distinct_projected_rows":distinct_rows,"commitments":mmcs_rows,

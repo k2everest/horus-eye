@@ -1,4 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
+import {ceilSqrt} from './rrbr-global-online-split.mjs';
 
 // Fixed snapshot partition model. Research only.
 export function halfPreimages(db,caps){
@@ -109,4 +110,47 @@ export function snapshotBudget({queries,roots,digestBits=512,targetBits=128}){
  return {numerator,denominator,bits:numerator===0n?Infinity:Math.max(0,log(denominator)-log(numerator)),
    screenPassed:(numerator<<BigInt(targetBits))<=denominator,
    snapshotMismatchBoundOnly:true,onlineIndistinguishabilityProved:false,concreteSha512Proved:false,pq128Demonstrated:false};
+}
+
+// Bound final snapshot mismatch in the immutable-record experiment.
+// Each epoch supplies a uniform bound on active roots before its queries.
+export function snapshotEpochBudget({epochs, digestBits=512, targetBits=128}={}) {
+ if(!Array.isArray(epochs)||epochs.length===0||epochs.length>4096)
+  throw new TypeError('SNAPSHOT_EPOCHS_REQUIRED');
+ // Validate digest and target using the fixed-envelope entry point.
+ snapshotBudget({queries:0n,roots:0n,digestBits,targetBits});
+ const digestSpace=1n<<BigInt(digestBits);
+ const probabilityScale=digestSpace*digestSpace;
+ const maxEpochCount=1n<<256n;
+ let precedingQueries=0n;
+ let previousRoots=0n;
+ let amplitudeNumerator=0n;
+ for(const epoch of epochs){
+  const {queries,activeRoots}=epoch??{};
+  if(typeof queries!=='bigint'||queries<0n||queries>maxEpochCount||
+     typeof activeRoots!=='bigint'||activeRoots<previousRoots||activeRoots>maxEpochCount)
+   throw new TypeError('INVALID_SNAPSHOT_EPOCH');
+  if(queries>0n&&activeRoots>0n){
+   // Cauchy-Schwarz on the L terms sqrt(6*(R+2j)/N).
+   // The representation rounds each epoch's amplitude upwards.
+   const bound=6n*queries*queries*(activeRoots+2n*precedingQueries+queries-1n);
+   amplitudeNumerator+=ceilSqrt(bound*digestSpace);
+  }
+  precedingQueries+=queries;
+  previousRoots=activeRoots;
+ }
+ const epochBound=amplitudeNumerator**2n;
+ const fixed=snapshotBudget({queries:precedingQueries,roots:previousRoots,digestBits,targetBits});
+ const fixedBound=(fixed.numerator*probabilityScale+fixed.denominator-1n)/fixed.denominator;
+ const numerator=[epochBound,fixedBound,probabilityScale].reduce((a,b)=>a<b?a:b);
+ return {
+  numerator,denominator:probabilityScale,
+  totalQueries:precedingQueries,finalRootCeiling:previousRoots,
+  screenPassed:(numerator<<BigInt(targetBits))<=probabilityScale,
+  epochScheduleApplicabilityProved:false,
+  snapshotMismatchBoundOnly:true,
+  onlineIndistinguishabilityProved:false,
+  stateRestorationProved:false,
+  pq128Demonstrated:false,
+ };
 }

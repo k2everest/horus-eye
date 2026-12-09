@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {captureCommitmentSnapshot,referenceChecks,snapshot,snapshotBudget} from './rrbr-snapshot-consistency.mjs';
+import {captureCommitmentSnapshot,referenceChecks,snapshot,snapshotBudget,snapshotEpochBudget} from './rrbr-snapshot-consistency.mjs';
 test('all tagged database insertions preserve snapshot outside root/half-preimage set',()=>{
  const r=referenceChecks();assert.equal(r.dbCases,15625);assert.equal(r.insertions,75000);assert.equal(r.changes,14725);assert.ok(r.collisionFreeChanges>0&&r.erasuresFilled>0);
 });
@@ -33,4 +33,33 @@ test('a terminal checked label must come from the immutable pre-challenge record
  const result = missing.checkTerminal(db, sampledPaths, snapshot(db, requests)[0]);
  assert.equal(result.full_snapshot_matches, false);
  assert.equal(result.sampled_labels_agree_with_commitment, false);
+});
+
+test('epoch mismatch budget counts previous queries even before the first commitment', () => {
+ const options={digestBits:8};
+ const result=snapshotEpochBudget({...options,epochs:[
+  {queries:3n,activeRoots:0n},
+  {queries:1n,activeRoots:2n},
+ ]});
+ // Only the fourth query can cause mismatch. Its cross-block
+ // probability bound is 6*(2+2*3)/256, rounded at amplitude scale 256.
+ assert.equal(result.numerator,111n**2n);
+ assert.equal(result.denominator,256n**2n);
+ assert.equal(result.totalQueries,4n);
+ assert.equal(result.pq128Demonstrated,false);
+ assert.equal(result.stateRestorationProved,false);
+});
+
+test('no mismatches can accumulate before any snapshot or after a final query-free append', () => {
+ const report=snapshotEpochBudget({epochs:[
+  {queries:1n<<128n,activeRoots:0n},
+  {queries:0n,activeRoots:224n},
+ ]});
+ assert.equal(report.numerator,0n);
+ assert.equal(report.screenPassed,true);
+ assert.equal(report.epochScheduleApplicabilityProved,false);
+ assert.throws(()=>snapshotEpochBudget({epochs:[
+  {queries:1n,activeRoots:2n},
+  {queries:1n,activeRoots:1n},
+ ]}),/INVALID_SNAPSHOT_EPOCH/);
 });

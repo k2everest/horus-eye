@@ -70,11 +70,22 @@ export function deriveHidingDegreeProfile(options){
     pq128_demonstrated:false,production_ready:false});
 }
 
+// WiredAir emits four interactions on one bus. With the pinned degree
+// budget the two linear reads share a column and the two cubic messages
+// each use one column. The two permutation points each open four E8
+// elements (three fractions and an accumulator) plus eight hiding columns.
+// Eight masked quotient chunks give 16+10+8*16+10+2*40 = 244 PCS powers.
+export function hasCurrentWiredRbrProfile(report){
+  return report?.schema==='AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2'&&
+    report.num_lookup_interactions===4&&report.num_lookups===3&&
+    report.num_quotient_chunks===8&&report.num_batched_functions===244&&
+    report.hiding_fri===true&&report.fri_blowup===8&&report.fri_queries===320;
+}
+
 // A local native report is corroboration, not an adversary-supplied degree
 // certificate. The CLI separately verifies the pinned implementation sources.
 export function matchNativeHidingDegreeReport(report){
-  if(report?.schema!=='AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1'||
-    report.hiding_fri!==true||report.fri_blowup!==8||report.fri_queries!==320||
+  if(!hasCurrentWiredRbrProfile(report)||
     report.logup_field_bits_floor!==247||report.plonky3_field16_implemented!==false||
     report.pq128_demonstrated!==false||report.production_ready!==false)
     throw new TypeError('UNSUPPORTED_NATIVE_DEGREE_REPORT');

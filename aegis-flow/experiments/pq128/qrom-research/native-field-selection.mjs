@@ -1,3 +1,4 @@
+import {verifyBabyBear16GroupCertificate} from "./babybear16-group-certificate.mjs";
 // Research-only, conservative field-selection evidence for pinned
 // Plonky3 v0.8.0. Field size is a necessary challenge-space
 // condition, NEVER a proof of IOP soundness or quantum knowledge.
@@ -22,7 +23,7 @@ const candidates=Object.freeze([
     // It does not implement the project WiredAir's BabyBear type.
     p3_generic_extension_test_spike:true,
     traceFieldCompatible:false,migrationRequired:true,
-    extensionGeneratorFullyCertified:false,
+    extensionGeneratorFullyCertified:verifyBabyBear16GroupCertificate().primitive_generator_verified,
     source:'research-only p3-monty-31 field16 spike, PR #6'},
 ]);
 export function evaluateNativeFieldChoices({

@@ -1,0 +1,1553 @@
+{
+  "schema": "AEGIS_BABYBEAR16_GROUP_CERTIFICATE_V1",
+  "prime": "2013265921",
+  "degree": 16,
+  "nonresidue": 11,
+  "modulus": "x^16-11",
+  "group_order": "72848107724925001759730476261241167700733507549857961326726421012580919634347220594999632504858882759967964537028822281455859684227398819201647902720",
+  "primitive_generator": {
+    "coordinates": [
+      5,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "group_prime_factorization": [
+    {
+      "prime": "2",
+      "exponent": 31
+    },
+    {
+      "prime": "3",
+      "exponent": 1
+    },
+    {
+      "prime": "5",
+      "exponent": 1
+    },
+    {
+      "prime": "17",
+      "exponent": 1
+    },
+    {
+      "prime": "31",
+      "exponent": 1
+    },
+    {
+      "prime": "97",
+      "exponent": 1
+    },
+    {
+      "prime": "113",
+      "exponent": 1
+    },
+    {
+      "prime": "577",
+      "exponent": 1
+    },
+    {
+      "prime": "12241",
+      "exponent": 1
+    },
+    {
+      "prime": "1666201",
+      "exponent": 1
+    },
+    {
+      "prime": "32472031",
+      "exponent": 1
+    },
+    {
+      "prime": "74565857",
+      "exponent": 1
+    },
+    {
+      "prime": "1706804017873",
+      "exponent": 1
+    },
+    {
+      "prime": "2078264233088847569",
+      "exponent": 1
+    },
+    {
+      "prime": "3889181823063218424889",
+      "exponent": 1
+    },
+    {
+      "prime": "6330065528200615707957041",
+      "exponent": 1
+    },
+    {
+      "prime": "157331584319823910858366289",
+      "exponent": 1
+    }
+  ],
+  "prime_certificates": [
+    {
+      "prime": "2",
+      "witness": null,
+      "factors": []
+    },
+    {
+      "prime": "3",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "5",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "7",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "11",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "13",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "17",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        }
+      ]
+    },
+    {
+      "prime": "19",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "23",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "11",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "29",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "31",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "37",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "41",
+      "witness": "6",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "43",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "47",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "23",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "53",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "13",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "61",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "67",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "11",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "73",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "79",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "13",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "83",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "41",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "89",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "11",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "97",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 5
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "107",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "53",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "113",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "139",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "23",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "151",
+      "witness": "6",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "173",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "43",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "179",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "89",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "211",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "233",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "29",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "281",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "293",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "73",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "317",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "79",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "347",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "173",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "367",
+      "witness": "6",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "61",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "373",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "31",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "421",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "577",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 6
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "587",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "293",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "601",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "641",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 7
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "743",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "53",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "857",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "107",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1069",
+      "witness": "6",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "89",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1283",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "641",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1451",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        },
+        {
+          "prime": "29",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1801",
+      "witness": "11",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        }
+      ]
+    },
+    {
+      "prime": "1901",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        },
+        {
+          "prime": "19",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2423",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "173",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2719",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        },
+        {
+          "prime": "151",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2777",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "347",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2903",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "1451",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "4993",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 7
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "13",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "5849",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "17",
+          "exponent": 1
+        },
+        {
+          "prime": "43",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "10973",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "13",
+          "exponent": 1
+        },
+        {
+          "prime": "211",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "11699",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "5849",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "12241",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "3",
+          "exponent": 2
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "17",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "12829",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "1069",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "17579",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "11",
+          "exponent": 1
+        },
+        {
+          "prime": "17",
+          "exponent": 1
+        },
+        {
+          "prime": "47",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "18427",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "37",
+          "exponent": 1
+        },
+        {
+          "prime": "83",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "35159",
+      "witness": "11",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "17579",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "37591",
+      "witness": "6",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "179",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "209707",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "4993",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "459353",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "67",
+          "exponent": 1
+        },
+        {
+          "prime": "857",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "561553",
+      "witness": "5",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "11699",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "945929",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "317",
+          "exponent": 1
+        },
+        {
+          "prime": "373",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1666201",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        },
+        {
+          "prime": "2777",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2246213",
+      "witness": "2",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "561553",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "23913257",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "233",
+          "exponent": 1
+        },
+        {
+          "prime": "12829",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "32472031",
+      "witness": "6",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "601",
+          "exponent": 1
+        },
+        {
+          "prime": "1801",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "74565857",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 5
+        },
+        {
+          "prime": "857",
+          "exponent": 1
+        },
+        {
+          "prime": "2719",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1940245861",
+      "witness": "14",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 2
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "421",
+          "exponent": 1
+        },
+        {
+          "prime": "10973",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2013265921",
+      "witness": "31",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 27
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "1706804017873",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "37591",
+          "exponent": 1
+        },
+        {
+          "prime": "945929",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2995379293481",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "139",
+          "exponent": 1
+        },
+        {
+          "prime": "367",
+          "exponent": 1
+        },
+        {
+          "prime": "209707",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "11544462872951",
+      "witness": "13",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "5",
+          "exponent": 2
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "17",
+          "exponent": 1
+        },
+        {
+          "prime": "1940245861",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "68327992934273",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 7
+        },
+        {
+          "prime": "17",
+          "exponent": 1
+        },
+        {
+          "prime": "587",
+          "exponent": 1
+        },
+        {
+          "prime": "2903",
+          "exponent": 1
+        },
+        {
+          "prime": "18427",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "126304943591297039",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 1
+        },
+        {
+          "prime": "31",
+          "exponent": 1
+        },
+        {
+          "prime": "2423",
+          "exponent": 1
+        },
+        {
+          "prime": "35159",
+          "exponent": 1
+        },
+        {
+          "prime": "23913257",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "2078264233088847569",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "1901",
+          "exponent": 1
+        },
+        {
+          "prime": "68327992934273",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "3889181823063218424889",
+      "witness": "7",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 3
+        },
+        {
+          "prime": "3",
+          "exponent": 1
+        },
+        {
+          "prime": "1283",
+          "exponent": 1
+        },
+        {
+          "prime": "126304943591297039",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "6330065528200615707957041",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "5",
+          "exponent": 1
+        },
+        {
+          "prime": "43",
+          "exponent": 1
+        },
+        {
+          "prime": "347",
+          "exponent": 1
+        },
+        {
+          "prime": "459353",
+          "exponent": 1
+        },
+        {
+          "prime": "11544462872951",
+          "exponent": 1
+        }
+      ]
+    },
+    {
+      "prime": "157331584319823910858366289",
+      "witness": "3",
+      "factors": [
+        {
+          "prime": "2",
+          "exponent": 4
+        },
+        {
+          "prime": "7",
+          "exponent": 1
+        },
+        {
+          "prime": "281",
+          "exponent": 1
+        },
+        {
+          "prime": "743",
+          "exponent": 1
+        },
+        {
+          "prime": "2246213",
+          "exponent": 1
+        },
+        {
+          "prime": "2995379293481",
+          "exponent": 1
+        }
+      ]
+    }
+  ]
+}

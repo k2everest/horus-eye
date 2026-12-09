@@ -16,7 +16,7 @@ const report=()=>{
     symbolicConstraintDegree:3,constraintFullSelectorDegree:4,
     airConstraintComponents:20});
   return {
-    schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',
+    schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2',
     program_sha512:digest,trace_rows:4096,constraint_degree:3,
     constraint_full_selector_degree:4,constraints:20,
     hiding_fri:true,fri_blowup:8,fri_queries:320,num_lookup_interactions:4,num_lookups:3,
@@ -80,7 +80,7 @@ const audit=()=>{
       type_name:'usize',value:String(i),bits:16}))].map((e,seq)=>({...e,seq})),
     named_verifier_challenges:named,
     typed_replay:{
-      ali_ood_audit:{actual_lookup_columns:3},
+      ali_ood_audit:{actual_lookup_columns:3,constraint_count:20,trace_rows:4096,quotient_chunks:8},
       schema:'AEGIS_VERIFIER_TYPED_TRANSCRIPT_REPLAY_V1',
       native_transcript_bytes_and_samples_consistent:true,
       fri_query_indices:indices,
@@ -185,7 +185,7 @@ test('the opening inventory and points are fixed by the AIR, geometry and transc
   }
   const changedGeometry=report();changedGeometry.num_batched_functions--;
   assert.throws(()=>validateNativeWiredVerifierAudit(audit(),changedGeometry,
-    {expectedProgramSha512:digest}),/PCS_BATCHED_FUNCTION_COUNT/);
+    {expectedProgramSha512:digest}),/UNSUPPORTED_NATIVE_DEGREE_REPORT/);
   const sparseOpening=audit();
   delete sparseOpening.typed_replay.actual_pcs_query_denominator_evaluations[0].z_basis[7];
   assert.throws(()=>validateNativeWiredVerifierAudit(sparseOpening,report(),
@@ -203,6 +203,7 @@ test('reject false attestations and adversarial changes in geometry',()=>{
     a=>a.typed_replay.pcs_batch_gamma_basis[0]++,
     a=>a.typed_replay.fri_query_indices[0]++,
     a=>a.typed_replay.ali_ood_audit.actual_lookup_columns++,
+    a=>a.typed_replay.ali_ood_audit.constraint_count++,
     a=>a.typed_replay.batch_polynomial_terms[0].hiding_random_codewords=7,
     a=>a.typed_replay.batch_polynomial_terms[0].alpha_ladder_offset=1,
     a=>a.typed_replay.batch_ladder_lengths_by_height["16"]=10,

@@ -22,15 +22,6 @@ export function deriveWiredScheduleFromNativeReport(report,{
     !/^[0-9a-f]{128}$/.test(expectedProgramSha512)||
     report.program_sha512!==expectedProgramSha512)
     fail('PROGRAM_DIGEST_NOT_VERIFIER_AUTHENTICATED');
-  // The fixed WiredAir declares four tuples on one bus. With the default
-  // degree budget of four, its two linear reads share a fraction column
-  // and its two cubic messages each occupy their own. One instance
-  // absorbs one terminal regardless of the number of fraction columns.
-  if(report.num_lookup_interactions!==4||report.num_lookups!==3||
-    !integer(report.num_batched_functions,1,1_000_000)||
-    report.hiding_fri!==true||
-    report.fri_queries!==320)
-    fail('UNSUPPORTED_WIRED_INSTANCE_OR_LOOKUP_SHAPE');
   const matched=matchNativeHidingDegreeReport(report);
   const rounds=matched.fri.rounds;
   if(rounds.length<1||rounds.length>32||

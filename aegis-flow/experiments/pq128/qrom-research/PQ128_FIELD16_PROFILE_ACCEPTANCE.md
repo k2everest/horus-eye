@@ -99,7 +99,10 @@ The BigInt certificate verifies both the orders and the squaring
 chain. Tests compare with the native table and independently check
 the values using reference Rust multiplication.
 
-A full multiplicative generator of `E16^*` remains uncertified.
+The [group certificate](babybear16-group-certificate.mjs) proves that
+`5 + t` generates `E16^*`. It checks all 17 distinct prime factors
+of `p^16 - 1`, 83 recursive Lucas certificates, and the powers of
+`5 + t` for the full order and each quotient by a prime factor.
 The Rust E16 trait and PCS/WiredAir tests run in the isolated
 compatibility experiment. A versioned and audited financial proof
 profile still requires its own qualification.

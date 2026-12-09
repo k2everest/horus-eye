@@ -84,7 +84,7 @@ the complete factorization of p^12 - 1, the primality proofs, the
 full order of 3 + t, the Frobenius constant and the two-adic roots.
 The Rust probe compares field and matrix arithmetic with independent
 integer references and exercises PCS and WiredAir on small circuits.
-The degree-16 generator remains a candidate.
+The degree-16 generator `5 + t` has a [deterministic full-order certificate](babybear16-group-certificate.mjs).
 
 Each experiment uses OS entropy for private salts and masks. Only
 public instruction preprocessing is seeded by the public program
@@ -151,8 +151,8 @@ E16 tests, including both PCS and WiredAir.
 This is still a laboratory *honest-prover functionality* test. It is NOT
 a new accepted consensus verifier, independent extraction, a complete
 six-SHA512 financial proof, malicious-prover proximity theorem or a
-quantum Fiat-Shamir reduction. The E16 extension multiplicative generator
-still lacks a complete full-order certificate.
+quantum Fiat-Shamir reduction. The compatibility runner checks the
+full-order certificate against the actual Rust generator and arithmetic.
 
 ## Release-blocking proof obligations
 
@@ -176,8 +176,8 @@ Until all are discharged: `pq128_demonstrated=false`,
 
 ### Candidate selection
 
-Use E12 to evaluate the certified-generator route and E16 to
-measure the additional algebraic margin. The fixed-word terminal
+Both extension generators now have full-order certificates. E16
+offers a larger challenge space for evaluating the algebraic margin. The fixed-word terminal
 bound is the limiting term at 512 queries for both fields. The
 [security target](pq128-security-target.mjs) records the precise
 scope of the larger query-count screen. A backend selection requires

@@ -1,5 +1,6 @@
 // Independent *audit screen* of the actual Plonky3 WiredAir symbolic RBR
 // JSON. Does not imply QROM theorem hypotheses, privacy, knowledge or PQ128.
+import {hasCurrentWiredRbrProfile} from '../qrom-research/hiding-degree-profile.mjs';
 const required=['air-composition','deep-ali','low-degree-test',
   'logup-fingerprint','batch-combination','commitment-collision'];
 const fields=['air-composition','deep-ali','low-degree-test',
@@ -29,7 +30,7 @@ function verifyRegime(regime){
 }
 export function assessMeasuredWiredRbr(report,{rbrTargetBits=336,queryBits=128,
   eventUnionBits=40,unknownConstantReserveBits=32}={}){
-  if(!report||report.schema!=='AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1'||
+  if(!hasCurrentWiredRbrProfile(report)||
      report.rbr_report_is_for_actual_compiled_wired_air!==true||
      report.qrom_fiat_shamir_reduction_proved!==false||
      !report.rbr_breakdown?.udr)throw new TypeError('UNTRUSTED_WIRED_AIR_RBR_REPORT');
@@ -44,10 +45,11 @@ export function assessMeasuredWiredRbr(report,{rbrTargetBits=336,queryBits=128,
     Math.min(udr.algebraic_union_bound_bits,ldr.algebraic_union_bound_bits);
   const necessary=2*queryBits+eventUnionBits+unknownConstantReserveBits;
   return Object.freeze({
-    schema:'AEGIS_V5_MEASURED_WIRED_RBR_QROM_OBLIGATIONS_V1',
+    schema:'AEGIS_V5_MEASURED_WIRED_RBR_QROM_OBLIGATIONS_V2',
     program_sha512:report.program_sha512,
     trace_rows:report.trace_rows,
-    lookup_count:report.num_lookups,
+    packed_lookup_columns:report.num_lookups,
+    lookup_interactions:report.num_lookup_interactions,
     quotient_chunks:report.num_quotient_chunks,
     fri_queries:report.fri_queries,
     reports:{udr,ldr},

@@ -18,7 +18,7 @@ test('degree16 clears field capacity but remains isolated from real WiredAir/PCS
  assert.equal(bb.arithmeticCapacityClearsConservativeTarget,true);
  assert.equal(bb.nativeExtensionInPinnedPlonky3,false);
  assert.equal(bb.matchesCurrentWiredAirBaseType,false);
- assert.equal(bb.missingFullMultiplicativeGeneratorProof,true);
+ assert.equal(bb.missingFullMultiplicativeGeneratorProof,false);
  assert.equal(x.native_babybear16_replaces_current_pcs,false);
  assert.equal(x.pq128_certified,false);
  assert.equal(x.release_gate,'HOLD_NO_GO');

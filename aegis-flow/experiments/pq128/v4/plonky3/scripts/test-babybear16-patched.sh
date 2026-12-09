@@ -102,6 +102,8 @@ s=s.replace(old,new)
 p.write_text(s)
 print('AEGIS_RESEARCH_PATCH_APPLIED: generic rowwise packed D>8 fallback')
 PY
+node "$ROOT/../../qrom-research/babybear16-group-certificate.mjs" > "$TEMP/e16-order.json"
+export AEGIS_E16_ORDER_CERTIFICATE="$TEMP/e16-order.json"
 # Both overrides and the derived lock live in the temporary directory.
 PATCH="patch.crates-io.p3-monty-31.path=\"$TEMP/p3-monty-31\""
 MATRIX_PATCH="patch.crates-io.p3-matrix.path=\"$TEMP/p3-matrix\""

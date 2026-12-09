@@ -42,7 +42,7 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     writeFileSync(programFile,prog,{mode:0o600});
     writeFileSync(privateFile,Buffer.from([0,1,1,1,1,1]),{mode:0o600});
     const report=JSON.parse(run('security-report-wired',programFile));
-    assert.equal(report.schema,'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1');
+    assert.equal(report.schema,'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2');
     assert.equal(report.program_sha512,digest);
     assert.equal(report.fri_queries,320);
     assert.equal(report.hiding_fri,true);

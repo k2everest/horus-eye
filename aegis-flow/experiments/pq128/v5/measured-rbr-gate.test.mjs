@@ -10,13 +10,16 @@ const report=()=>{
   {label:'batch-combination',bits:216},
   {label:'commitment-collision',bits:170},
  ];
- return {schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',
+ return {schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2',
   rbr_report_is_for_actual_compiled_wired_air:true,qrom_fiat_shamir_reduction_proved:false,
-  trace_rows:4096,num_lookups:1,num_quotient_chunks:2,fri_queries:320,
+  trace_rows:4096,num_lookup_interactions:4,num_lookups:3,num_batched_functions:244,
+  num_quotient_chunks:8,hiding_fri:true,fri_blowup:8,fri_queries:320,
   program_sha512:'ab'.repeat(64),rbr_breakdown:{udr:{regime:'UniqueDecoding',terms},ldr:null}};
 };
 test('separate the capped 170-bit commitment term from real algebraic ALI/DEEP/FRI/LogUp/batching',()=>{
  const r=assessMeasuredWiredRbr(report());
+ assert.equal(r.packed_lookup_columns,3);
+ assert.equal(r.lookup_interactions,4);
  assert.ok(r.measured_interactive_algebraic_union_bits>200);
  assert.ok(r.measured_interactive_algebraic_union_bits<210);
  assert.equal(r.reports.udr.collision_assumption_bits,170);
@@ -30,6 +33,10 @@ test('fail closed on missing LogUp term and fraudulently self-certified reports'
  assert.throws(()=>assessMeasuredWiredRbr(bad));
  assert.throws(()=>assessMeasuredWiredRbr({...report(),qrom_fiat_shamir_reduction_proved:true}));
  assert.throws(()=>assessMeasuredWiredRbr(report(),{queryBits:-1}));
+ for(const fields of [
+   {schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1'},
+   {num_lookups:4,num_batched_functions:260},{num_lookup_interactions:undefined},
+ ])assert.throws(()=>assessMeasuredWiredRbr({...report(),...fields}),/UNTRUSTED_WIRED_AIR_RBR_REPORT/);
 });
 test('full WiredAir accounting cannot silently omit batching or any other required event',()=>{
  const original=report();

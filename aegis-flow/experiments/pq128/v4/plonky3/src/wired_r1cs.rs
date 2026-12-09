@@ -425,7 +425,7 @@ pub(crate) fn wired_security_report(program_bytes:&[u8])->Result<serde_json::Val
         "aegis_target_met":false,"production_ready":false
     });
     let result=serde_json::json!({
-        "schema":"AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1",
+        "schema":"AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2",
         "program_sha512":digest,"trace_rows":air.rows(),
         "num_lookups":lookups.len(),
         "num_lookup_interactions":num_interactions,

@@ -4,8 +4,7 @@
 //! p3_monty_31 MontyField31 with exactly the BabyBear prime and constants.
 //! Crucially, this is NOT the p3_baby_bear::BabyBear type already pinned
 //! by WiredAir: the two types are deliberately incompatible at compile time.
-//! EXT_GENERATOR is a *candidate*, NOT proven primitive; until certified,
-//! do NOT build/ship an active FRI PCS with this field.
+//! The public order certificate covers the generator used in this experimental type.
 use p3_field::extension::BinomialExtensionField;
 use p3_field::{PrimeCharacteristicRing, UniformSamplingField, Field, TwoAdicField, PrimeField32};
 use p3_monty_31::{
@@ -59,8 +58,7 @@ impl TwoAdicData for BabyBear16SpikeParameters {
 impl BinomialExtensionData<16> for BabyBear16SpikeParameters {
     const W:SpikeBase=SpikeBase::new(11);
     const DTH_ROOT:SpikeBase=SpikeBase::new(1400279418);
-    // Implementation placeholder from a candidate that still needs
-    // a FULL multiplicative-order certificate. Do not assume primitive!
+    // The isolated compatibility runner verifies the full order of 5+t.
     const EXT_GENERATOR:[SpikeBase;16]=SpikeBase::new_array([
         5,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
     ]);
@@ -109,6 +107,36 @@ mod tests{
     use p3_baby_bear::BabyBear;
     fn e16(coefs:[u32;16])->SpikeExtension16{
         SpikeExtension16::new(coefs.map(SpikeBase::new))
+    }
+    #[test]
+    #[ignore = "requires the patched backend and verified E16 group certificate"]
+    fn native_degree16_generator_has_certified_full_order() {
+        let path = std::env::var_os("AEGIS_E16_ORDER_CERTIFICATE")
+            .expect("verified public exponent file");
+        let bytes = std::fs::read(path).expect("read exponent file");
+        let verified: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let generator = SpikeExtension16::GENERATOR;
+        let mut expected = [0; 16];
+        expected[0] = 5;
+        expected[1] = 1;
+        assert_eq!(generator, e16(expected));
+        let power = |exponent: &serde_json::Value| {
+            exponent.as_str().unwrap().bytes().fold(SpikeExtension16::ONE, |acc, bit| {
+                let squared = acc * acc;
+                match bit {
+                    b'0' => squared,
+                    b'1' => squared * generator,
+                    _ => panic!("non-binary exponent"),
+                }
+            })
+        };
+        assert_eq!(verified["primitive_generator_verified"], true);
+        assert_eq!(power(&verified["order_exponent"]), SpikeExtension16::ONE);
+        let proper_exponents = verified["proper_order_exponents"].as_array().unwrap();
+        assert_eq!(proper_exponents.len(), 17);
+        for exponent in proper_exponents {
+            assert_ne!(power(exponent), SpikeExtension16::ONE);
+        }
     }
     #[test]
     fn pinned_upstream_rejects_degree16_multiplication_until_patched(){

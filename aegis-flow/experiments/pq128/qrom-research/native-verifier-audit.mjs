@@ -152,8 +152,11 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
   addTerm(3,0,0,PUBLIC_COLUMNS,0);
   // One fraction per lookup and one shared accumulator, flattened into
   // base-field coordinates.
-  assert(typed.ali_ood_audit?.actual_lookup_columns===geometryReport.num_lookups,
-    'NATIVE_PACKED_LOOKUP_COUNT');
+  const ali=typed.ali_ood_audit;
+  assert(ali?.actual_lookup_columns===geometryReport.num_lookups&&
+    ali.constraint_count===geometryReport.constraints&&
+    ali.trace_rows===geometry.trace_rows&&ali.quotient_chunks===geometry.quotient_chunks,
+    'NATIVE_PACKED_AIR_LAYOUT');
   const lookupColumns=(geometryReport.num_lookups+1)*EXTENSION_DEGREE;
   addTerm(4,0,0,lookupColumns,HIDING_COLUMNS);
   addTerm(4,0,1,lookupColumns,HIDING_COLUMNS,zetaNext);

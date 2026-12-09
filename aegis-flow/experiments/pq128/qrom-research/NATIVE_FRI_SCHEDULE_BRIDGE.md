@@ -12,7 +12,8 @@ the shape.
 - requires the pinned hiding BabyBear^8 profile with one AIR, one LogUp bus,
   four interactions packed into three fraction columns, 320 queries and zero PoW.
   The permutation opens the three fractions and one accumulator at each of two points.
-  With eight quotient chunks the complete PCS batch uses 244 powers;
+  With eight quotient chunks the complete PCS batch uses 244 powers. The V2 native
+  diagnostic records both counts. V1 recorded unpacked geometry and remains archival;
 - invokes the already established geometry validator
   `matchNativeHidingDegreeReport`, which rejects changes to ZK doubling,
   quotient chunks, FRI fold arity, Merkle matrix height, committed polynomial

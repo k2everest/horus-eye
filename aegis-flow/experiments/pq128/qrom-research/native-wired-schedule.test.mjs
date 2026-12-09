@@ -10,7 +10,7 @@ const makeReport=({rows=4096,degree=3,weight=4,constraints=20}={})=>{
     constraintFullSelectorDegree:weight,airConstraintComponents:constraints});
   const g=p.committed_degree_geometry;
   return {
-    schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',
+    schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2',
     program_sha512:digest,trace_rows:rows,constraint_degree:degree,
     constraint_full_selector_degree:weight,constraints,
     hiding_fri:true,fri_blowup:8,fri_queries:320,num_lookup_interactions:4,num_lookups:3,

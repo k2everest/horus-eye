@@ -80,6 +80,10 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     assert.equal(audited.query_count,report.fri_queries);
     assert.equal(audited.conditional_fixed_oracle_gamma_root_numerator,
       String(report.num_batched_functions-1));
+    assert.equal(audited.multiproof_batches,18);
+    assert.equal(audited.private_multiproof_batches,17);
+    assert.equal(audited.authenticated_row_slots,5760);
+    assert.equal(audited.actual_quantum_cpb_invocations,null);
     assert.equal(audited.pq128_demonstrated,false);
     if(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT){
       const evidence={

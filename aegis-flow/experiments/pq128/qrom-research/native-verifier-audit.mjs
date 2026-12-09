@@ -1,6 +1,7 @@
 // Read-only structural validator for the real Rust audit-verify-wired
 // transcript JSON. A report is NOT a trusted binary attestation, a quantum
 // extractor, or a PQ128 certificate, even if all checks pass.
+import {inventoryFromGeometry} from './cpb-rbr-composition.mjs';
 import {deriveWiredScheduleFromNativeReport} from './native-wired-schedule.mjs';
 const assert=(test,reason)=>{if(!test)throw new Error('NATIVE_AUDIT_'+reason);};
 const exactInt=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -214,18 +215,53 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
         'DENOMINATOR_FIELD_ARITHMETIC');
     }
   }
+  // Reconstruct the classical opening inventory from observed indices,
+  // including repeated queries and collisions after folding.
+  const matrixCounts=[1,1,geometry.quotient_chunks,1,1];
+  const inventory=inventoryFromGeometry({
+    inputHeights:matrixCounts.map(()=>h),
+    publicIndex:3,foldArities:f.log_arities,globalHeight:h,indices:bits,
+  });
+  const nativeInventory=typed.mmcs_cpb_inventory;
+  assert(nativeInventory?.schema==='AEGIS_NATIVE_MMCS_CPB_INVENTORY_V1'&&
+    nativeInventory.input_commitments===matrixCounts.length&&
+    nativeInventory.fri_commitments===f.fold_count&&
+    nativeInventory.multiproof_batches===inventory.multiproofBatches&&
+    nativeInventory.authenticated_row_slots===inventory.authenticatedRowSlots&&
+    nativeInventory.distinct_projected_rows===inventory.distinctProjectedRows&&
+    nativeInventory.actual_quantum_cpb_invocations===null&&
+    nativeInventory.rbr_knowledge_soundness_proved===false&&
+    nativeInventory.pq128_demonstrated===false&&
+    Array.isArray(nativeInventory.commitments)&&
+    nativeInventory.commitments.length===inventory.commits.length,
+    'MMCS_INVENTORY');
+  for(const [i,expected] of inventory.commits.entries()){
+    const entry=nativeInventory.commitments[i];
+    const matrices=expected.kind==='pcs_input'?matrixCounts[expected.index]:1;
+    assert(entry?.kind===expected.kind&&entry.commitment_index===expected.index&&
+      entry.public_preprocessed===expected.publicPreprocessed&&
+      entry.matrix_count===matrices&&entry.log_rows===expected.logRows&&
+      entry.rows===expected.rows&&entry.query_slots===expected.querySlots&&
+      entry.distinct_projected_rows===expected.distinctProjectedRows,
+      'MMCS_COMMITMENT_GEOMETRY');
+  }
   assert(audit.batching?.exact_batch_denominator_polynomials_exported===false&&
     audit.whole_verifier_byte_transcript_equivalence_proved===false&&
     audit.quantum_vector_commitment_extraction_proved===false&&
     audit.cms_round_by_round_knowledge_proved===false&&
     audit.pq128_demonstrated===false&&audit.production_ready===false,'FALSE_CLAIM');
-  return freeze({schema:'AEGIS_NATIVE_WIRED_VERIFIER_AUDIT_VALIDATION_V1',
+  return freeze({schema:'AEGIS_NATIVE_WIRED_VERIFIER_AUDIT_VALIDATION_V2',
     structural_consistency_checked:true,
     query_count:bits.length,
     source_observed_query_width:f.query_index_bits,
     fold_count:f.fold_count,
     runtime_report_matches_research_geometry:true,
     transcript_drift_detected:false,
+    multiproof_batches:inventory.multiproofBatches,
+    private_multiproof_batches:inventory.privateBatches,
+    authenticated_row_slots:inventory.authenticatedRowSlots,
+    distinct_projected_rows:inventory.distinctProjectedRows,
+    actual_quantum_cpb_invocations:null,
     conditional_fixed_oracle_gamma_root_numerator:String(conditionalRoots),
     conditional_fixed_oracle_gamma_root_denominator:
       String(PRIME**BigInt(EXTENSION_DEGREE)),

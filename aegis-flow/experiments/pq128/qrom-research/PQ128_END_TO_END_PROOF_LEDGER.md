@@ -134,6 +134,14 @@ discrepancy polynomial must be fixed before gamma and nonzero.
 The present repository has not demonstrated that quantum-adaptive
 commitments satisfy this hypothesis.
 
+The WiredAir audit reconstructs the MMCS inventory from the observed
+query indices and the verified opening geometry. In the three-gate E8
+fixture, five PCS inputs and thirteen FRI folds give 18 multiproof
+batches and 5,760 row slots before deduplication. The audit checks the
+distinct rows at each commitment height, the quotient matrix count,
+and the public preprocessing commitment. Adaptive quantum extraction
+and state restoration still need their own multiplicities and costs.
+
 ## 4. Four independent security claims
 
 **(A) Statistical/computational soundness.** For every adversarial

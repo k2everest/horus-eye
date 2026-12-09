@@ -39,10 +39,18 @@ const report=()=>{
   };
 };
 const audit=()=>{
-  const indices=Array.from({length:320},(_,i)=>(i*197+31)%65536);
+  const indices=Array.from({length:320},(_,i)=>(Math.min(i,318)*197+31)%65536);
   const path=indices.map(index=>Array.from({length:13},()=>{
     index>>=1;return index;
   }));
+  const rowInventory=(kind,commitment_index,log_rows,matrix_count,public_preprocessed,projected)=>({
+    kind,commitment_index,log_rows,matrix_count,public_preprocessed,
+    rows:2**log_rows,query_slots:320,distinct_projected_rows:new Set(projected).size,
+  });
+  const commitments=[
+    ...[1,1,8,1,1].map((matrices,i)=>rowInventory('pcs_input',i,16,matrices,i===3,indices)),
+    ...Array.from({length:13},(_,i)=>rowInventory('fri_fold',i,15-i,1,false,path.map(row=>row[i]))),
+  ];
   const labels=['lookup_alpha','lookup_beta','constraint_challenge',
     'zeta','pcs_batch_alpha',
     ...Array.from({length:13},(_,i)=>'fri_fold_challenge_'+i)];
@@ -80,6 +88,13 @@ const audit=()=>{
       type_name:'usize',value:String(i),bits:16}))].map((e,seq)=>({...e,seq})),
     named_verifier_challenges:named,
     typed_replay:{
+      mmcs_cpb_inventory:{
+        schema:'AEGIS_NATIVE_MMCS_CPB_INVENTORY_V1',input_commitments:5,fri_commitments:13,
+        multiproof_batches:18,authenticated_row_slots:5760,
+        distinct_projected_rows:commitments.reduce((sum,entry)=>sum+entry.distinct_projected_rows,0),
+        commitments,actual_quantum_cpb_invocations:null,
+        rbr_knowledge_soundness_proved:false,pq128_demonstrated:false,
+      },
       ali_ood_audit:{actual_lookup_columns:3,constraint_count:20,trace_rows:4096,quotient_chunks:8},
       schema:'AEGIS_VERIFIER_TYPED_TRANSCRIPT_REPLAY_V1',
       native_transcript_bytes_and_samples_consistent:true,
@@ -129,6 +144,11 @@ test('real-verifier JSON schema has fail-closed query/geometry validation',()=>{
     {expectedProgramSha512:digest});
   assert.equal(r.query_count,320);
   assert.equal(r.fold_count,13);
+  assert.equal(r.multiproof_batches,18);
+  assert.equal(r.private_multiproof_batches,17);
+  assert.equal(r.authenticated_row_slots,5760);
+  assert.ok(r.distinct_projected_rows<5760);
+  assert.equal(r.actual_quantum_cpb_invocations,null);
   assert.equal(r.structural_consistency_checked,true);
   assert.equal(r.trusted_executable_attested,false);
   assert.equal(r.quantum_extraction_proved,false);
@@ -219,4 +239,21 @@ test('reject false attestations and adversarial changes in geometry',()=>{
   const bad=report();bad.committed_degree_geometry.fri_rounds[0].fold_arity=4;
   assert.throws(()=>validateNativeWiredVerifierAudit(audit(),bad,
     {expectedProgramSha512:digest}));
+});
+
+test('MMCS inventory must account for every matrix, projection and repeated query',()=>{
+  const changes=[
+    inventory=>{inventory.commitments[2].matrix_count=1;},
+    inventory=>{inventory.commitments[0].distinct_projected_rows=320;},
+    inventory=>{inventory.commitments[3].public_preprocessed=false;},
+    inventory=>{inventory.commitments[17].rows=16;},
+    inventory=>{inventory.authenticated_row_slots--;},
+    inventory=>{inventory.actual_quantum_cpb_invocations=inventory.multiproof_batches;},
+  ];
+  for(const change of changes){
+    const record=audit();
+    change(record.typed_replay.mmcs_cpb_inventory);
+    assert.throws(()=>validateNativeWiredVerifierAudit(record,report(),
+      {expectedProgramSha512:digest}),/MMCS_/);
+  }
 });

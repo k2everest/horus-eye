@@ -165,7 +165,24 @@ set. Native Rust regression uses six existing genuine salted
 base and extension caps, deletes all duplicate records of
 one input then restores it, checks change is allowed by the
 set, and checks a fresh unrelated arbitrary function assignment
-leaves all labels unchanged. New Rust CI pending.
+leaves all labels unchanged.
+The temporal native fixture captures each cap's extracted rows
+immediately after that cap is committed. Once all five base caps
+and the extension cap exist, it obtains concrete openings from
+Plonky3 and checks every batch with the normal MMCS verifier. The
+terminal bridge recomputes the hash outputs and checks the final
+database. It then compares ordered rows, salts, pruned siblings
+and the full intermediate digest list with the original snapshot.
+The fixture also checks that a terminal opening accepted by
+Plonky3 cannot fill a row missing from the earlier snapshot.
+
+Over the 23 batches in this fixture, including repeated indices
+and empty batches, the classical clean lift performs 436 oracle
+evaluations for its forward and reverse computations. This count
+covers the concrete test schedule. It does not quantify quantum
+extraction, state restoration, or the schedule for a financial
+receipt.
+
 Example R=224 is a conservative cap-root envelope (28 caps
 times 8 entries), not an executed full financial relation.
 At q=2^128 the conservative snapshot bound is about 125.585

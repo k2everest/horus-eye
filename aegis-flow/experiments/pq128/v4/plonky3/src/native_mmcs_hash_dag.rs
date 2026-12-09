@@ -473,6 +473,34 @@ fn native_clean_lift_reference(req:&ExtractRequest<'_>,indices:&[usize],rows:&[V
     }
     Ok((accept,aux,2*budget))
 }
+// Classical terminal bridge for a cap recorded before opening indices are known.
+fn native_check_committed_snapshot(
+    committed: &ExtractedCap,
+    terminal_db: &[Event],
+    req: &ExtractRequest<'_>,
+    indices: &[usize],
+    native_rows: &[Vec<Vec<F>>],
+    native_proof: &ExtractProof,
+) -> Result<usize, ()> {
+    let (accepted, native_aux, lift_calls) = native_clean_lift_reference(
+        req, indices, native_rows, native_proof,
+        |tag, words| Sha512Words(tag).hash_iter(words.iter().copied()),
+    )?;
+    if !accepted {
+        return Err(());
+    }
+    let native_io = native_output_io(req, indices, native_rows, native_proof, &native_aux)?;
+    native_database_check_io(terminal_db, &native_io)?;
+
+    let (rows, proof, aux) = native_extracted_open_augmented(committed, req, indices)?;
+    if rows.as_slice() != native_rows || proof.0 != native_proof.0 ||
+        proof.1.sibling_hashes != native_proof.1.sibling_hashes || aux != native_aux
+    {
+        return Err(());
+    }
+    Ok(lift_calls)
+}
+
 #[test]
 fn native_multi_extract_check_open_across_base_and_extension_caps(){
     use p3_field::BasedVectorSpace;
@@ -489,7 +517,16 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
         (0..d.width*d.height).map(|j|F::from_u32((1+100*i+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
     // Five independently salted base commitments, representative of the
     // five PCS input families. These are synthetic, not a full financial proof.
-    let committed:Vec<_>=(0..5).map(|_|base.commit(mats.clone())).collect();
+    let mut snapshots = Vec::new();
+    let committed: Vec<_> = (0..5).map(|_| {
+        let (cap, data) = base.commit(mats.clone());
+        let req = ExtractRequest {
+            cap: (0..cap.num_roots()).map(|i| cap[i]).collect(),
+            dims: &dims,
+        };
+        snapshots.extend(native_multi_extract(&events.lock().unwrap(), &[req]).unwrap());
+        (cap, data)
+    }).collect();
     let ext=ExtensionMmcs::<F,E,_>::new(make(1811));
     let edims=[Dimensions{width:2,height:4}];
     let flatdims=[Dimensions{width:2*crate::EXT_DIM,height:4}];
@@ -498,12 +535,19 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
     ).into_iter().next().unwrap()).collect::<Vec<_>>(),2);
     let (ecap,edata)=ext.commit(vec![emat]);
     let db=events.lock().unwrap().clone();
+    let ext_request = ExtractRequest {
+        cap: (0..ecap.num_roots()).map(|i| ecap[i]).collect(),
+        dims: &flatdims,
+    };
+    snapshots.extend(native_multi_extract(&db, &[ext_request]).unwrap());
     assert!(db.iter().all(|e|e.digest==independent_digest(e)));
     let mut req:Vec<_>=committed.iter().map(|(cap,_)|ExtractRequest{
         cap:(0..cap.num_roots()).map(|i|cap[i]).collect(),dims:&dims}).collect();
     req.push(ExtractRequest{cap:(0..ecap.num_roots()).map(|i|ecap[i]).collect(),dims:&flatdims});
     let extracted=native_multi_extract(&db,&req).unwrap();
     assert_eq!(extracted.len(),6);
+    assert_eq!(extracted, snapshots);
+    let mut clean_lift_calls = 0;
     // Temporal snapshot regression on the same six genuine native caps.
     // Remove one known record, then add it back; verify that every
     // possible label change is explained by a cap or a node half.
@@ -547,7 +591,10 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
             let (rows,pf)=native_extracted_open(&extracted[i],&indices).unwrap();
             let (nr,np)=base.open_multi_batch(&indices,data);
             assert_eq!(rows,nr);assert_eq!(pf.0,np.0);assert_eq!(pf.1.sibling_hashes,np.1.sibling_hashes);
-            assert!(base.verify_multi_batch(cap,&dims,&indices,&rows,&pf).is_ok());
+            assert!(base.verify_multi_batch(cap,&dims,&indices,&nr,&np).is_ok());
+            clean_lift_calls += native_check_committed_snapshot(
+                &snapshots[i], &db, &req[i], &indices, &nr, &np,
+            ).unwrap();
             let io=native_database_check(&db,&req[i],&indices,&rows,&pf).unwrap();
             let (ar,ap,aux)=native_extracted_open_augmented(&extracted[i],&req[i],&indices).unwrap();
             assert_eq!(ar,rows);assert_eq!(ap.0,pf.0);assert_eq!(ap.1.sibling_hashes,pf.1.sibling_hashes);
@@ -589,8 +636,16 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
         let erows:Vec<Vec<Vec<E>>>=rows.into_iter().map(|r|r.into_iter().map(E::reconstitute_from_base).collect()).collect();
         let (nr,np)=ext.open_multi_batch(&indices,&edata);
         assert_eq!(erows,nr);assert_eq!(pf.0,np.0);assert_eq!(pf.1.sibling_hashes,np.1.sibling_hashes);
-        assert!(ext.verify_multi_batch(&ecap,&edims,&indices,&erows,&pf).is_ok());
+        assert!(ext.verify_multi_batch(&ecap,&edims,&indices,&nr,&np).is_ok());
+        let flat_native_rows: Vec<Vec<Vec<F>>> = nr.iter().map(|batch| batch.iter()
+            .map(|row| row.iter().flat_map(|value| {
+                <E as BasedVectorSpace<F>>::as_basis_coefficients_slice(value).iter().copied()
+            }).collect()).collect()).collect();
+        clean_lift_calls += native_check_committed_snapshot(
+            &snapshots[5], &db, &req[5], &indices, &flat_native_rows, &np,
+        ).unwrap();
     }
+    assert_eq!(clean_lift_calls, 436);
     // Missing preimage: extraction returns only the supported domain.
     let empty=native_multi_extract(&[],&req).unwrap();
     assert!(empty.iter().all(|t|t.rows.is_empty()));
@@ -604,6 +659,8 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
     // Changing only the table output invalidates a previously valid opening.
     let (rows,pf)=native_extracted_open(&extracted[0],&[0]).unwrap();
     assert!(native_database_check(&[],&req[0],&[0],&rows,&pf).is_err());
+    assert!(base.verify_multi_batch(&committed[0].0,&dims,&[0],&rows,&pf).is_ok());
+    assert!(native_check_committed_snapshot(&empty[0],&db,&req[0],&[0],&rows,&pf).is_err());
     // A sparse database consisting only of the inputs actually checked
     // is enough to reconstruct precisely the available opening.
     let io=native_database_check(&db,&req[0],&[0],&rows,&pf).unwrap();

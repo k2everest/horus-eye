@@ -6,6 +6,14 @@ on:
   push:
     branches: [main]
     paths: ['aegis-flow/**', '.github/workflows/aegis-stark-ci.yml']
+  workflow_dispatch:
+    inputs:
+      financial_mode:
+        description: Six-SHA512 financial research mode
+        type: choice
+        options: [preflight, prove]
+        default: preflight
+        required: true
 
 permissions:
   contents: read
@@ -307,9 +315,11 @@ jobs:
   # Capacity preflight runs on ordinary PR hosts. The proof milestone requires
   # a separate verified receipt and evidence artifact from an eligible host.
   plonky3-v4-full-sha512-research:
-    if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.number == 5 || github.event.pull_request.number == 6) }}
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     needs: [plonky3-v4-laboratory]
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.financial_mode == 'prove' && vars.AEGIS_SHA512_HIGHMEM_RUNNER) || 'ubuntu-latest' }}
+    env:
+      FINANCIAL_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.financial_mode || 'auto' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -322,7 +332,8 @@ jobs:
       - name: Verify and record real six-SHA512 public circuit geometry before costly proving
         run: |
           node --test aegis-flow/experiments/pq128/v4/financial-capacity-preflight.test.mjs
-          node aegis-flow/experiments/pq128/v4/financial-capacity-preflight.mjs
+          mkdir -p work
+          node aegis-flow/experiments/pq128/v4/financial-capacity-preflight.mjs | tee work/ci-six-sha512-geometry.json
       # Hosted ubuntu-latest runners have substantially less RAM than the
       # 20 GiB measured native single SHA-512 and ~160 GiB estimated six-hash
       # prover. Never run an OOM-prone proof just to make a PR CI red.
@@ -366,11 +377,11 @@ jobs:
           console.log('AEGIS_CI_SHA512_CAPACITY_GATE='+JSON.stringify(result));
           JS
       - name: Compile Plonky3 for the single-SHA512 pilot
-        if: ${{ steps.capacity.outputs.one_sha512 == 'true' && steps.capacity.outputs.full_six_sha512 == 'false' }}
+        if: ${{ env.FINANCIAL_MODE == 'auto' && steps.capacity.outputs.one_sha512 == 'true' && steps.capacity.outputs.full_six_sha512 == 'false' }}
         run: |
           RUSTFLAGS='-C target-cpu=native' cargo build --locked --release --features parallel-sha512-research --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
       - name: Prove a complete SHA-512 compression with real Plonky3 LogUp
-        if: ${{ steps.capacity.outputs.one_sha512 == 'true' && steps.capacity.outputs.full_six_sha512 == 'false' }}
+        if: ${{ env.FINANCIAL_MODE == 'auto' && steps.capacity.outputs.one_sha512 == 'true' && steps.capacity.outputs.full_six_sha512 == 'false' }}
         env:
           AEGIS_V4_P3_INTEGRATION: '1'
           RAYON_NUM_THREADS: '2'
@@ -382,7 +393,7 @@ jobs:
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 360s node --test aegis-flow/experiments/pq128/v4/sha512-wired-native.integration.test.mjs
       - name: Prove the six-SHA512 relation and verify the retained receipt independently
         id: receipt
-        if: ${{ steps.capacity.outputs.full_six_sha512 == 'true' }}
+        if: ${{ env.FINANCIAL_MODE != 'preflight' && steps.capacity.outputs.full_six_sha512 == 'true' }}
         run: bash aegis-flow/experiments/pq128/v4/run-six-sha512-highmem.sh --prove
       - name: Upload verified synthetic six-SHA512 receipt and verifier evidence
         id: receipt_artifact
@@ -413,18 +424,21 @@ jobs:
           mkdir -p work
           node --input-type=module <<'JS'
           import {appendFileSync, writeFileSync} from 'node:fs';
-          const {CAPACITY_ELIGIBLE, RECEIPT_OUTCOME, ARTIFACT_OUTCOME} = process.env;
+          const {CAPACITY_ELIGIBLE, RECEIPT_OUTCOME, ARTIFACT_OUTCOME, FINANCIAL_MODE} = process.env;
           const verified = RECEIPT_OUTCOME === 'success';
           const published = ARTIFACT_OUTCOME === 'success';
           let status;
           if (verified && published) status = 'verified';
           else if (verified) status = 'verified_artifact_unavailable';
+          else if (!['true', 'false'].includes(CAPACITY_ELIGIBLE)) status = 'capacity_check_incomplete';
+          else if (FINANCIAL_MODE === 'preflight') status = 'preflight_only';
           else if (CAPACITY_ELIGIBLE === 'false') status = 'not_run_capacity';
-          else if (CAPACITY_ELIGIBLE !== 'true') status = 'capacity_check_incomplete';
           else status = 'verification_incomplete';
           const result = {
             schema: 'AEGIS_CI_SIX_SHA512_PROOF_EVIDENCE_V1',
             status,
+            mode: FINANCIAL_MODE,
+            source_commit: process.env.GITHUB_SHA,
             full_six_sha512_proof_verified: verified,
             verified_receipt_artifact_uploaded: published,
             pq128_demonstrated: false,
@@ -443,12 +457,22 @@ jobs:
         with:
           name: aegis-sha512-research-status-${{ github.sha }}
           path: |
+            work/ci-six-sha512-geometry.json
             work/ci-sha512-capacity.json
             work/ci-six-sha512-proof-status.json
             work/sha512-one-prover-profile.json
             work/six-sha512-financial-profile.json
           retention-days: 7
           if-no-files-found: warn
+      - name: Require a verified artifact when proving is explicitly requested
+        if: ${{ always() && !cancelled() && env.FINANCIAL_MODE == 'prove' }}
+        env:
+          ARTIFACT_OUTCOME: ${{ steps.receipt_artifact.outcome }}
+        run: |
+          if [[ "$ARTIFACT_OUTCOME" != success ]]; then
+            echo '::error::Requested financial proof did not produce a verified receipt artifact. See the capacity and proof status.'
+            exit 1
+          fi
 
 
   liboqs-interoperability-laboratory:

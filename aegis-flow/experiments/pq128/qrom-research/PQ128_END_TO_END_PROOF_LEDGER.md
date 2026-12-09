@@ -246,6 +246,16 @@ security bound. The new prefix-only scaling pilot is deliberately
 outside this milestone: it is not a valid financial receipt.
 A large-machine run may be needed if the slope cannot be reduced.
 
+On GitHub Actions, dispatch **Aegis STARK and persistent state**
+from `main` with `financial_mode=preflight` to publish circuit geometry
+and host eligibility. Use `financial_mode=prove` to require a verified
+receipt artifact. The repository variable `AEGIS_SHA512_HIGHMEM_RUNNER`
+can name an existing larger runner for the manual proof. The default
+hosted runner still reports the measured capacity and fails a proof
+request when it cannot publish the verified receipt. The research script
+`v4/run-six-sha512-highmem.sh --prove` supports running on a separate
+eligible Linux host from the same pinned checkout.
+
 ## 7. Publications and non-transferable premises
 
 - Chiesa, Manohar, Spooner, *Succinct Arguments in the Quantum

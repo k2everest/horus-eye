@@ -206,18 +206,37 @@ jobs:
     needs: [plonky3-v4-laboratory]
     runs-on: ubuntu-latest
     timeout-minutes: 28
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Check runner capacity and public six-SHA512 geometry
+        id: capacity
+        run: |
+          node --test aegis-flow/experiments/pq128/v4/financial-memory-gate.test.mjs
+          mkdir -p work
+          node aegis-flow/experiments/pq128/v4/financial-memory-gate.mjs > work/ci-sha512-capacity.json
+          node --input-type=module <<'JS'
+          import {appendFileSync,readFileSync} from 'node:fs';
+          const report=JSON.parse(readFileSync('work/ci-sha512-capacity.json','utf8'));
+          const pilot=report.available_memory_kib>=48*1048576;
+          const full=pilot&&report.sufficient_host_memory_screen;
+          appendFileSync(process.env.GITHUB_OUTPUT,'pilot='+pilot+'\nfull='+full+'\n');
+          console.log(JSON.stringify({available_kib:report.available_memory_kib,
+            single_sha512_status:pilot?'eligible':'not_run_capacity',
+            six_sha512_status:full?'eligible':'not_run_capacity',
+            six_sha512_threshold_kib:report.screening_threshold_kib}));
+          JS
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ steps.capacity.outputs.pilot == 'true' }}
       - name: Compile actual Plonky3 LogUp proof engine
+        if: ${{ steps.capacity.outputs.pilot == 'true' }}
         run: |
           cargo generate-lockfile --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
           cargo build --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml
       - name: Prove a complete SHA-512 compression with real Plonky3 LogUp before full six-hash proof
+        if: ${{ steps.capacity.outputs.pilot == 'true' }}
         env:
           AEGIS_V4_P3_INTEGRATION: '1'
           AEGIS_V4_P3_PROFILE: '1'
@@ -225,6 +244,8 @@ jobs:
         run: |
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 300s node --test aegis-flow/experiments/pq128/v4/sha512-wired-native.integration.test.mjs
       - name: Attempt complete 1-in-1-out six-SHA512 proof under hard resource budget
+        id: proof
+        if: ${{ steps.capacity.outputs.full == 'true' }}
         env:
           AEGIS_V4_FULL_WIRED_SHA512: '1'
           AEGIS_V4_P3_PROFILE: '1'
@@ -232,7 +253,30 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: |
           /usr/bin/time -v timeout --signal=TERM --kill-after=30s 1200s node --test --test-concurrency=1 aegis-flow/experiments/pq128/v4/full-single-transfer.integration.test.mjs
-
+      - name: Publish capacity and full proof status
+        if: ${{ steps.capacity.outcome == 'success' && !cancelled() }}
+        env:
+          CAPACITY_ELIGIBLE: ${{ steps.capacity.outputs.full }}
+          PROOF_OUTCOME: ${{ steps.proof.outcome }}
+        run: |
+          node --input-type=module <<'JS'
+          import {appendFileSync,writeFileSync} from 'node:fs';
+          const verified=process.env.PROOF_OUTCOME==='success';
+          const status=verified?'verified':process.env.CAPACITY_ELIGIBLE==='false'?
+            'not_run_capacity':'verification_incomplete';
+          const result={status,full_six_sha512_proof_verified:verified,pq128_demonstrated:false};
+          writeFileSync('work/ci-six-sha512-proof-status.json',JSON.stringify(result,null,2)+'\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Six-SHA512 proof status: `'+status+'`\n');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: ${{ steps.capacity.outcome == 'success' && !cancelled() }}
+        with:
+          name: aegis-sha512-research-status-${{ github.sha }}
+          path: |
+            work/ci-sha512-capacity.json
+            work/ci-six-sha512-proof-status.json
+          if-no-files-found: error
+          retention-days: 7
 
   liboqs-interoperability-laboratory:
     runs-on: ubuntu-latest

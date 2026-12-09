@@ -1,0 +1,30 @@
+{
+  "schema": "AEGIS_RRBR_JOINT_POLYNOMIAL_V1",
+  "local": {
+    "trials": 85,
+    "certRoots": 3,
+    "curves": 2,
+    "obstructions": 3,
+    "partialExtraction": true
+  },
+  "reports": [
+    {
+      "extension": 8,
+      "bits": 190.08801990603735,
+      "numerator": "161812970102326270",
+      "certificateBound": "161812970102326270",
+      "coverageBound": "7501513215"
+    },
+    {
+      "extension": 16,
+      "bits": 437.34314467663825,
+      "numerator": "161812970102326270",
+      "certificateBound": "161812970102326270",
+      "coverageBound": "7501513215"
+    }
+  ],
+  "fixedPartialOracleModel": true,
+  "nativeQuantumSnapshotProved": false,
+  "rrbrKnowledgeProved": false,
+  "pq128Demonstrated": false
+}

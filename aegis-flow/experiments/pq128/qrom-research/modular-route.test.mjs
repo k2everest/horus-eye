@@ -36,7 +36,9 @@ test('use worst of both reported regimes instead of optimistic Math.max', () => 
   const terms = strength => ['air-composition','deep-ali','low-degree-test',
     'logup-fingerprint','batch-combination'].map(label=>({label,bits:strength}));
   const x=assessModularQromRoute({wiredRbrReport:{
-    schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',
+    schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2',
+    num_lookup_interactions:4,num_lookups:3,num_batched_functions:244,
+    num_quotient_chunks:8,hiding_fri:true,fri_blowup:8,fri_queries:320,
     rbr_report_is_for_actual_compiled_wired_air:true,
     qrom_fiat_shamir_reduction_proved:false,
     rbr_breakdown:{udr:{regime:'UDR',terms:terms(340)},

@@ -1,0 +1,48 @@
+{
+  "schema": "AEGIS_SNAPSHOT_CONSISTENCY_V1",
+  "checks": {
+    "dbCases": 15625,
+    "insertions": 75000,
+    "changes": 14725,
+    "erasuresFilled": 12905,
+    "collidingChanges": 10021,
+    "collisionFreeChanges": 4704,
+    "outside": 25000
+  },
+  "reports": [
+    {
+      "queryExponent": 64,
+      "bits": 317.5849625007212,
+      "pass": true
+    },
+    {
+      "queryExponent": 96,
+      "bits": 221.5849625007212,
+      "pass": true
+    },
+    {
+      "queryExponent": 120,
+      "bits": 149.5849625007212,
+      "pass": true
+    },
+    {
+      "queryExponent": 125,
+      "bits": 134.5849625007212,
+      "pass": true
+    },
+    {
+      "queryExponent": 127,
+      "bits": 128.5849625007212,
+      "pass": true
+    },
+    {
+      "queryExponent": 128,
+      "bits": 125.58496250072119,
+      "pass": false
+    }
+  ],
+  "rootEnvelope": 224,
+  "idealRecordExperimentOnly": true,
+  "onlineIndistinguishabilityProved": false,
+  "pq128Demonstrated": false
+}

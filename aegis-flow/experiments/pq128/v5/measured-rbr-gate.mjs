@@ -1,5 +1,6 @@
 // Independent *audit screen* of the actual Plonky3 WiredAir symbolic RBR
 // JSON. Does not imply QROM theorem hypotheses, privacy, knowledge or PQ128.
+import {hasCurrentWiredRbrProfile} from '../qrom-research/hiding-degree-profile.mjs';
 const required=['air-composition','deep-ali','low-degree-test',
   'logup-fingerprint','batch-combination','commitment-collision'];
 const fields=['air-composition','deep-ali','low-degree-test',
@@ -29,7 +30,7 @@ function verifyRegime(regime){
 }
 export function assessMeasuredWiredRbr(report,{rbrTargetBits=336,queryBits=128,
   eventUnionBits=40,unknownConstantReserveBits=32}={}){
-  if(!report||report.schema!=='AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1'||
+  if(!hasCurrentWiredRbrProfile(report)||
      report.rbr_report_is_for_actual_compiled_wired_air!==true||
      report.qrom_fiat_shamir_reduction_proved!==false||
      !report.rbr_breakdown?.udr)throw new TypeError('UNTRUSTED_WIRED_AIR_RBR_REPORT');
@@ -37,17 +38,22 @@ export function assessMeasuredWiredRbr(report,{rbrTargetBits=336,queryBits=128,
     if(!Number.isSafeInteger(x)||x<0||x>1024)throw new RangeError('INVALID_QROM_BUDGET');
   const udr=verifyRegime(report.rbr_breakdown.udr),
     ldr=verifyRegime(report.rbr_breakdown.ldr);
-  const algebraic=Math.max(udr.algebraic_union_bound_bits,
-    ldr?.algebraic_union_bound_bits??0);
+  // A report containing both decoding regimes does not establish that the
+  // verifier can safely choose the stronger one. Cover both regimes until
+  // the selection rule is independently proved and bound to the transcript.
+  const algebraic=ldr===null?udr.algebraic_union_bound_bits:
+    Math.min(udr.algebraic_union_bound_bits,ldr.algebraic_union_bound_bits);
   const necessary=2*queryBits+eventUnionBits+unknownConstantReserveBits;
   return Object.freeze({
-    schema:'AEGIS_V5_MEASURED_WIRED_RBR_QROM_OBLIGATIONS_V1',
+    schema:'AEGIS_V5_MEASURED_WIRED_RBR_QROM_OBLIGATIONS_V2',
     program_sha512:report.program_sha512,
     trace_rows:report.trace_rows,
-    lookup_count:report.num_lookups,
+    packed_lookup_columns:report.num_lookups,
+    lookup_interactions:report.num_lookup_interactions,
     quotient_chunks:report.num_quotient_chunks,
     fri_queries:report.fri_queries,
     reports:{udr,ldr},
+    decoding_regime_policy:'CONSERVATIVE_WORST_CASE_UNTIL_VERIFIER_SELECTION_PROVED',
     measured_interactive_algebraic_union_bits:algebraic,
     required_interactive_bits:rbrTargetBits,
     necessary_bits_if_CMS_Q2_applies_with_reserved_constants:necessary,

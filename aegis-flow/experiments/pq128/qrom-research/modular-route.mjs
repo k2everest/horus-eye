@@ -1,5 +1,6 @@
 // Aegis V5: research-only quantum security feasibility screen.
 import {readFileSync} from 'node:fs';
+import {hasCurrentWiredRbrProfile} from './hiding-degree-profile.mjs';
 // Chiesa-Di-Hu-Zheng, ePrint 2025/2166 (EUROCRYPT 2026).
 // O((t+k)^2 * epsilon_RBR + t^3 / 2^sigma) is NOT a concrete
 // theorem instantiation for Plonky3, and not a proof of PQ128.
@@ -22,7 +23,7 @@ const meets = (n, d, residualBits) => (n << BigInt(residualBits)) <= d;
 // Diagnostic only; floating-point RBR reports are not proof artifacts.
 function extractReportedRbr(report) {
   if (report == null) return null;
-  if (report.schema !== 'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1' ||
+  if (!hasCurrentWiredRbrProfile(report) ||
       report.rbr_report_is_for_actual_compiled_wired_air !== true ||
       report.qrom_fiat_shamir_reduction_proved !== false)
     throw new TypeError('UNTRUSTED_WIRED_RBR_REPORT');

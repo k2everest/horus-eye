@@ -1,0 +1,75 @@
+{
+  "schema": "AEGIS_PHYSICAL_DEFECT_V1",
+  "local": {
+    "tests": 1024,
+    "physicalTests": 512,
+    "concentrated": 256,
+    "maxRatio": 0.9759568917168968,
+    "leakageChecks": 1792,
+    "concentration": [
+      {
+        "N": 4,
+        "z": 0.5625,
+        "physicalDefect": 0
+      },
+      {
+        "N": 16,
+        "z": 0.87890625,
+        "physicalDefect": 0
+      },
+      {
+        "N": 256,
+        "z": 0.9922027587890625,
+        "physicalDefect": 0
+      },
+      {
+        "N": 65536,
+        "z": 0.9999694826547056,
+        "physicalDefect": 0
+      }
+    ]
+  },
+  "reports": [
+    {
+      "name": "general",
+      "bits": 118.41711944139718,
+      "pass": false
+    },
+    {
+      "name": "small-record-mass",
+      "bits": 124.41503749927881,
+      "pass": false
+    },
+    {
+      "name": "single-cap",
+      "bits": 123.03556123785881,
+      "pass": false
+    }
+  ],
+  "defects": [
+    {
+      "extractExponent": 20,
+      "bits": 213,
+      "nontrivial": true
+    },
+    {
+      "extractExponent": 64,
+      "bits": 125,
+      "nontrivial": true
+    },
+    {
+      "extractExponent": 126,
+      "bits": 1,
+      "nontrivial": true
+    },
+    {
+      "extractExponent": 128,
+      "bits": 0,
+      "nontrivial": false
+    }
+  ],
+  "exceptionalMassUniversallySmall": false,
+  "plainReferenceConstant": 12,
+  "fullBcsProved": false,
+  "pq128Demonstrated": false
+}

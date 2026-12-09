@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {validateNativeWiredVerifierAudit} from '../qrom-research/native-verifier-audit.mjs';
 
 const enabled=process.env.AEGIS_V4_P3_INTEGRATION==='1';
 const binary=process.env.AEGIS_V4_P3_BINARY;
@@ -27,7 +28,8 @@ function publicProgram(){
   return out;
 }
 const run=(...argv)=>execFileSync(binary,argv,{encoding:'utf8',
-  timeout:90000,maxBuffer:65536,stdio:['ignore','pipe','pipe']});
+  timeout:90000,maxBuffer:argv[0]==='audit-verify-wired'?8*1024*1024:65536,
+  stdio:['ignore','pipe','pipe']});
 
 test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tampering',
   {skip:!enabled,timeout:120000},()=>{
@@ -40,7 +42,7 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     writeFileSync(programFile,prog,{mode:0o600});
     writeFileSync(privateFile,Buffer.from([0,1,1,1,1,1]),{mode:0o600});
     const report=JSON.parse(run('security-report-wired',programFile));
-    assert.equal(report.schema,'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1');
+    assert.equal(report.schema,'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2');
     assert.equal(report.program_sha512,digest);
     assert.equal(report.fri_queries,320);
     assert.equal(report.hiding_fri,true);
@@ -58,7 +60,7 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     assert.equal(report.pq128_demonstrated,false);
     run('prove-wired',programFile,privateFile,proofFile);
     const proof=JSON.parse(readFileSync(proofFile,'utf8'));
-    assert.equal(proof.scheme,'AEGIS_V4_PLONKY3_WIRED_LOGUP_RESEARCH_V1');
+    assert.equal(proof.scheme,'AEGIS_V4_PLONKY3_WIRED_LOGUP_COMPACT_V2');
     assert.equal(proof.program_sha512,digest);
     assert.equal(Object.hasOwn(proof,'wire_values'),false);
     const ok=JSON.parse(run('verify-wired',programFile,proofFile,digest));
@@ -68,6 +70,32 @@ test('native Plonky3 LogUp STARK proves a fixed Boolean program and rejects tamp
     assert.equal(ok.financial_relation_proved,false);
     assert.equal(ok.aegis_target_met,false);
     assert.equal(ok.production_ready,false);
+    // Exercise the JavaScript geometry checker against the actual verifier
+    // transcript and PCS opening inventory from this same native proof.
+    const audit=JSON.parse(run('audit-verify-wired',programFile,proofFile,digest));
+    const proofDigest=createHash('sha512').update(Buffer.from(proof.proof,'base64')).digest('hex');
+    assert.equal(audit.proof_sha512,proofDigest);
+    const audited=validateNativeWiredVerifierAudit(audit,report,{expectedProgramSha512:digest});
+    assert.equal(audited.structural_consistency_checked,true);
+    assert.equal(audited.query_count,report.fri_queries);
+    assert.equal(audited.conditional_fixed_oracle_gamma_root_numerator,
+      String(report.num_batched_functions-1));
+    assert.equal(audited.multiproof_batches,18);
+    assert.equal(audited.private_multiproof_batches,17);
+    assert.equal(audited.authenticated_row_slots,5760);
+    assert.equal(audited.actual_quantum_cpb_invocations,null);
+    assert.equal(audited.pq128_demonstrated,false);
+    if(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT){
+      const evidence={
+        fixture:'three-gate-public-boolean-program',
+        program_sha512:digest,
+        proof_sha512:proofDigest,
+        packed_lookup_columns:audit.typed_replay.ali_ood_audit.actual_lookup_columns,
+        num_batched_functions:report.num_batched_functions,
+        validation:audited,
+      };
+      writeFileSync(process.env.AEGIS_V4_VERIFIER_AUDIT_OUTPUT,JSON.stringify(evidence,null,2));
+    }
     assert.equal(JSON.parse(run('verify-wired',programFile,proofFile,'aa'.repeat(64))).valid,false);
     const tampered=structuredClone(proof);
     const bytes=Buffer.from(tampered.proof,'base64');bytes[bytes.length>>1]^=1;

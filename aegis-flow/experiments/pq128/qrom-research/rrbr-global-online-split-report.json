@@ -1,0 +1,58 @@
+{
+  "schema": "AEGIS_GLOBAL_ONLINE_SPLIT_V1",
+  "local": {
+    "involutions": 2304,
+    "conjugations": 9216,
+    "cubes": 20736,
+    "entries": 132300,
+    "nonzero": 25992
+  },
+  "reports": [
+    {
+      "exponent": 64,
+      "fixedBits": 316,
+      "superpositionBits": 309.00989603614255,
+      "fixedPass": true,
+      "superpositionPass": true
+    },
+    {
+      "exponent": 96,
+      "fixedBits": 220,
+      "superpositionBits": 213.00989603614255,
+      "fixedPass": true,
+      "superpositionPass": true
+    },
+    {
+      "exponent": 120,
+      "fixedBits": 148,
+      "superpositionBits": 141.00989603614255,
+      "fixedPass": true,
+      "superpositionPass": true
+    },
+    {
+      "exponent": 125,
+      "fixedBits": 133,
+      "superpositionBits": 126.00989603614255,
+      "fixedPass": true,
+      "superpositionPass": false
+    },
+    {
+      "exponent": 127,
+      "fixedBits": 127,
+      "superpositionBits": 120.00989603614255,
+      "fixedPass": false,
+      "superpositionPass": false
+    },
+    {
+      "exponent": 128,
+      "fixedBits": 124,
+      "superpositionBits": 117.00989603614255,
+      "fixedPass": false,
+      "superpositionPass": false
+    }
+  ],
+  "metric": "squared-root-probability-difference",
+  "sharedIdealRecordComponent": true,
+  "fullNativeBcsProved": false,
+  "pq128Demonstrated": false
+}

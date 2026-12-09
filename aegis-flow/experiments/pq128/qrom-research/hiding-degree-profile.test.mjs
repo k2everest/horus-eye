@@ -22,7 +22,8 @@ test('hiding doubles committed degrees, quotient chunks and includes every FRI r
 });
 function nativeFixture(){
   const p=deriveHidingDegreeProfile(options);
-  return {schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',trace_rows:4096,
+  return {schema:'AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V2',trace_rows:4096,
+    num_lookup_interactions:4,num_lookups:3,num_batched_functions:244,
     constraint_degree:3,constraint_full_selector_degree:4,constraints:20,hiding_fri:true,fri_blowup:8,fri_queries:320,
     logup_field_bits_floor:247,plonky3_field16_implemented:false,
     pq128_demonstrated:false,production_ready:false,num_quotient_chunks:8,
@@ -36,7 +37,8 @@ function nativeFixture(){
 }
 test('old half-size reports, honest-only caps and omitted or changed FRI rounds are rejected',()=>{
   assert.equal(matchNativeHidingDegreeReport(nativeFixture()).native_report_matched,true);
-  for(const mutate of [r=>r.num_quotient_chunks/=2,r=>r.committed_degree_geometry.committed_log_degree--,
+  for(const mutate of [r=>r.schema='AEGIS_V4_WIRED_LOGUP_FRI_RBR_PROVEN_IOP_ONLY_V1',
+    r=>r.num_lookups=4,r=>r.num_quotient_chunks/=2,r=>r.committed_degree_geometry.committed_log_degree--,
     r=>r.committed_degree_geometry.quotient_recomposed_general_degree_exclusive=32768,
     r=>r.committed_degree_geometry.fri_rounds.pop(),
     r=>r.committed_degree_geometry.fri_rounds[4].verifier_degree_strict_bound++,

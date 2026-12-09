@@ -1,0 +1,48 @@
+{
+  "schema": "AEGIS_CPB_GLOBAL_COMPRESSED_V1",
+  "local": {
+    "comparisons": 34992,
+    "goodPaths": 16
+  },
+  "scenarios": [
+    {
+      "k": 64,
+      "advantageBits": 154.6780719048607,
+      "overhead": "2147534720",
+      "strictPass": true,
+      "threshold": 81.78538127007509
+    },
+    {
+      "k": 96,
+      "advantageBits": 106.67807190511263,
+      "overhead": "2147534720",
+      "strictPass": false,
+      "threshold": 81.78538127007509
+    },
+    {
+      "k": 120,
+      "advantageBits": 70.67807190511263,
+      "overhead": "2147534720",
+      "strictPass": false,
+      "threshold": 81.78538127007509
+    },
+    {
+      "k": 122,
+      "advantageBits": 67.67807190511263,
+      "overhead": "2147534720",
+      "strictPass": false,
+      "threshold": 81.78538127007509
+    },
+    {
+      "k": 128,
+      "advantageBits": 58.67807190511263,
+      "overhead": "2147534720",
+      "strictPass": false,
+      "threshold": 81.78538127007509
+    }
+  ],
+  "constantAdvantageThreshold": 166.45204793674176,
+  "strictThreshold": 81.78538127007509,
+  "independentReviewPending": true,
+  "pq128Demonstrated": false
+}

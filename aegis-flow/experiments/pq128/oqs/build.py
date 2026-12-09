@@ -239,7 +239,7 @@ def main():
         '-DOQS_BUILD_ONLY_LIB=ON',
         '-DOQS_DIST_BUILD=ON',
         '-DOQS_USE_OPENSSL=OFF',
-        '-DOQS_MINIMAL_BUILD=KEM_ml_kem_1024;SIG_ml_dsa_87',
+        '-DOQS_MINIMAL_BUILD=KEM_ml_kem_1024;KEM_hqc_5;SIG_ml_dsa_87',
     ]
     environment = dict(os.environ)
     # Do not permit ambient flags/library search paths to alter this build.
@@ -254,6 +254,12 @@ def main():
                     '-fstack-protector-strong', '-D_FORTIFY_SOURCE=2', '-Wl,-z,relro,-z,now',
                     '-I', str(install / 'include'), str(HERE / 'bridge.c'),
                     str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-o', str(staged_helper)],
+                   env=environment, check=True)
+    hybrid = run / 'aegis-hybrid-kem-lab'
+    subprocess.run([gcc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-fstack-protector-strong', '-D_FORTIFY_SOURCE=2', '-Wl,-z,relro,-z,now',
+                    '-I', str(install / 'include'), str(HERE / 'hybrid-kem-lab.c'),
+                    str(install / 'lib/liboqs.a'), '-pthread', '-lm', '-lcrypto', '-o', str(hybrid)],
                    env=environment, check=True)
     metadata = subprocess.run([str(staged_helper), 'metadata'], input=b'', capture_output=True,
                               env=environment, check=True, timeout=10)
@@ -272,6 +278,7 @@ def main():
     }
     helper = OUTPUT / HELPER_RELATIVE
     helper.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(hybrid, helper.parent / 'aegis-hybrid-kem-lab')
     os.replace(staged_helper, helper)
     atomic_json(OUTPUT / 'manifest.json', result)
     print(json.dumps(result, indent=2))

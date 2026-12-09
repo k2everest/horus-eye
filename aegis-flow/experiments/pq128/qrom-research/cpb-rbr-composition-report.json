@@ -1,0 +1,60 @@
+{
+  "schema": "AEGIS_CPB_RBR_COMPOSITION_V1",
+  "local": {
+    "blocks": 24576,
+    "completeBlocks": 960,
+    "missingBlocks": 13728,
+    "ambiguousBlocks": 9888
+  },
+  "reports": [
+    {
+      "label": "small_example",
+      "H": 6,
+      "queries": 320,
+      "batches": 8,
+      "privateBatches": 7,
+      "authenticatedRowSlots": 2560,
+      "allHypotheticalWeight": "23704",
+      "privateHypotheticalWeight": "19288",
+      "D": "33280",
+      "assumedC": "49664",
+      "conditionalBits": 128.16992500144227,
+      "conditionalPass": true,
+      "actualQuantumCpbInvocations": null
+    },
+    {
+      "label": "financial_lde26_native_envelope",
+      "H": 26,
+      "queries": 320,
+      "batches": 28,
+      "privateBatches": 27,
+      "authenticatedRowSlots": 8960,
+      "allHypotheticalWeight": "130862208280",
+      "privateHypotheticalWeight": "109051827480",
+      "D": "474880",
+      "assumedC": "60130017024",
+      "conditionalBits": 128.16992500144227,
+      "conditionalPass": true,
+      "actualQuantumCpbInvocations": null
+    },
+    {
+      "label": "financial_lde26_e16_candidate",
+      "H": 26,
+      "queries": 512,
+      "batches": 28,
+      "privateBatches": 27,
+      "authenticatedRowSlots": 14336,
+      "allHypotheticalWeight": "208171521304",
+      "privateHypotheticalWeight": "173476238616",
+      "D": "759808",
+      "assumedC": "60130301952",
+      "conditionalBits": 128.16992500144227,
+      "conditionalPass": true,
+      "actualQuantumCpbInvocations": null
+    }
+  ],
+  "adaptiveCompositionProved": false,
+  "jointExtractorImplemented": false,
+  "rbrKnowledgeSoundnessProved": false,
+  "pq128Demonstrated": false
+}

@@ -1,0 +1,48 @@
+{
+  "schema": "AEGIS_FRI_TERMINAL_COVERING_V1",
+  "local": {
+    "cases": 18750,
+    "escapes": 1700,
+    "proverCases": 3125,
+    "terminalCases": 16
+  },
+  "reports": [
+    {
+      "extension": 8,
+      "queries": 320,
+      "foldBits": 217.92420779421047,
+      "terminalBits": 113.96602807760064,
+      "combinedBits": 113.96602807760064,
+      "foldNumerator": "675282990"
+    },
+    {
+      "extension": 8,
+      "queries": 512,
+      "foldBits": 217.92420779421047,
+      "terminalBits": 182.3456449241603,
+      "combinedBits": 182.345644924133,
+      "foldNumerator": "675282990"
+    },
+    {
+      "extension": 16,
+      "queries": 320,
+      "foldBits": 465.1793325648114,
+      "terminalBits": 113.96602807760064,
+      "combinedBits": 113.96602807759882,
+      "foldNumerator": "675282990"
+    },
+    {
+      "extension": 16,
+      "queries": 512,
+      "foldBits": 465.1793325648114,
+      "terminalBits": 182.3456449241603,
+      "combinedBits": 182.34564492415848,
+      "foldNumerator": "675282990"
+    }
+  ],
+  "conditionalFullWordLemma": true,
+  "degreeRelaxation": "algebraic-only",
+  "partialOracleExtractionProved": false,
+  "rrbrKnowledgeProved": false,
+  "pq128Demonstrated": false
+}

@@ -1,0 +1,57 @@
+{
+  "schema": "AEGIS_CPB_PHYSICAL_SUBSPACE_V1",
+  "local": {
+    "tests": 257595,
+    "saturation": 502,
+    "projectionFailures": 95470
+  },
+  "scenarios": [
+    {
+      "k": 64,
+      "bits": 250.69264507794236,
+      "pass": true,
+      "absorbed": false,
+      "threshold": 128.05664166714743
+    },
+    {
+      "k": 96,
+      "bits": 224.16992498647852,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 128.05664166714743
+    },
+    {
+      "k": 120,
+      "bits": 152.16992500144227,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 128.05664166714743
+    },
+    {
+      "k": 125,
+      "bits": 137.16992500144227,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 128.05664166714743
+    },
+    {
+      "k": 127,
+      "bits": 131.16992500144227,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 128.05664166714743
+    },
+    {
+      "k": 128,
+      "bits": 128.16992500144227,
+      "pass": true,
+      "absorbed": true,
+      "threshold": 128.05664166714743
+    }
+  ],
+  "overhead": "2147534724",
+  "singleIdealScreen": true,
+  "twoUseScreen": false,
+  "independentReviewPending": true,
+  "pq128Demonstrated": false
+}

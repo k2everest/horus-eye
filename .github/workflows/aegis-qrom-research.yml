@@ -22,6 +22,7 @@ jobs:
         run: node --test aegis-flow/experiments/pq128/qrom-research/*.test.mjs
       - name: Produce separately labeled hypothetical budgets
         run: |
+          node aegis-flow/experiments/pq128/qrom-research/pq128-security-target.mjs > pq128-qrom-modular-security-target.json
           node aegis-flow/experiments/pq128/qrom-research/modular-route.mjs > pq128-qrom-modular-bb8.json
           node aegis-flow/experiments/pq128/qrom-research/modular-route.mjs --degree 16 > pq128-qrom-modular-bb16-sha512.json
           node aegis-flow/experiments/pq128/qrom-research/modular-route.mjs --degree 16 --digest-bits 576 > pq128-qrom-modular-bb16-hyp576.json

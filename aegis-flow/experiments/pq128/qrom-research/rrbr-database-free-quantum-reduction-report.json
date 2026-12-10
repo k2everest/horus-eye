@@ -1,0 +1,17 @@
+{
+  "schema": "AEGIS_DATABASE_FREE_PATCH_SCREEN_V1",
+  "checks": 16645,
+  "q64": {
+    "patchGateBits": 102.80753103229165,
+    "storageBits": 32.81016993766466,
+    "oneRoundLoss": 130,
+    "oneRoundResidual": 143.51846738623863,
+    "twentyEightRoundLoss": 3542.055804248763,
+    "twentyEightRoundResidual": 0
+  },
+  "q128": {
+    "patchGateBits": 166.80753103229165
+  },
+  "knowledgeReductionProved": false,
+  "pq128": false
+}

@@ -14,6 +14,8 @@ mod semantic_round_binding;
 #[cfg(test)]
 mod semantic_prefix_replay;
 #[cfg(test)]
+mod indexed_mmcs_lab;
+#[cfg(test)]
 mod rrbr_ali_polynomial;
 #[cfg(test)]
 mod rrbr_deep_batch;

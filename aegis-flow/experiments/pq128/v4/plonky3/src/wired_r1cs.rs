@@ -949,14 +949,14 @@ mod tests{
         let folds=air.rows().ilog2()+1;
         let plan=SemanticPlan::new(folds,folds+crate::LOG_BLOWUP as u32,crate::QUERIES as u32);
         let (pcs,_)=crate::pcs_and_challenger(None);
-        let cfg=V5::new(pcs,ExplicitPrefixChallenger::with_vector_plan(plan,None));
+        let cfg=V5::new(pcs,ExplicitPrefixChallenger::with_full_history_plan(plan,None));
         let make_prep=||{
             let mut id=[0u8;64];
             for (i,word) in air.program.public_digest_words.iter().enumerate(){
                 id[2*i..2*i+2].copy_from_slice(&word.to_be_bytes());
             }
             let (pcs,_)=crate::pcs_and_challenger(Some(&id));
-            V5::new(pcs,ExplicitPrefixChallenger::with_vector_plan(plan,None))
+            V5::new(pcs,ExplicitPrefixChallenger::with_full_history_plan(plan,None))
         };
         let inst=[StarkInstance::<V5,_>{air:&air,trace:&trace,public_values:air.public_values()}];
         let data=ProverData::from_instances(&make_prep(),&inst).unwrap();
@@ -965,12 +965,36 @@ mod tests{
             &make_prep(),&[air.clone()],&[air.rows().ilog2() as usize+cfg.is_zk()]).unwrap();
         let actual:BindingLog=Default::default();
         let (pcs,_)=crate::pcs_and_challenger(None);
-        let verify_cfg=V5::new(pcs,ExplicitPrefixChallenger::with_vector_plan(plan,Some(actual.clone())));
+        let verify_cfg=V5::new(pcs,ExplicitPrefixChallenger::with_full_history_plan(plan,Some(actual.clone())));
         verify_batch(&verify_cfg,&[air.clone()],&proof,&[air.public_values()],&independent.common).unwrap();
         let replay:BindingLog=Default::default();
         crate::semantic_prefix_replay::replay(&air,&proof,&independent.common,plan,replay.clone()).unwrap();
         assert_eq!(*actual.lock().unwrap(),*replay.lock().unwrap(),
             "native verification and independently typed replay must agree on frames and every digest");
+        {
+            use crate::explicit_prefix_challenger::BindingEvent;
+            let events=actual.lock().unwrap();
+            let mut hashes=0usize;let mut pending=Vec::new();let mut rounds=0u32;
+            for event in events.iter(){
+                match event{
+                    BindingEvent::Hash(c,_,digest)=>{
+                        assert_eq!(c.round,rounds);
+                        pending.extend_from_slice(digest);hashes+=1;
+                    }
+                    BindingEvent::Frame(7,payload)=>{
+                        assert!(payload.len()>=8);
+                        assert_eq!(u32::from_be_bytes(payload[..4].try_into().unwrap()),rounds);
+                        assert_eq!(u32::from_be_bytes(payload[4..8].try_into().unwrap()) as usize,
+                            pending.len()/64);
+                        assert_eq!(&payload[8..],pending.as_slice());
+                        pending.clear();rounds+=1;
+                    }
+                    _=>{}
+                }
+            }
+            assert!(pending.is_empty());assert_eq!(rounds,5+plan.folds);
+            assert_eq!(hashes,(4*plan.scalar_samples()+plan.queries) as usize);
+        }
         let bytes=postcard::to_allocvec(&proof).unwrap();
         let legacy=||->Result<(),()>{
             let decoded:BatchProof<Config>=postcard::from_bytes(&bytes).map_err(|_|())?;
@@ -981,6 +1005,46 @@ mod tests{
         };
         assert!(catch_unwind(AssertUnwindSafe(legacy)).map_or(true,|result|result.is_err()),
             "legacy verifier must reject V5 transcript proof");
+    }
+    #[cfg(feature="indexed-mmcs-overlay")]
+    #[test]
+    fn indexed_full_history_native_wired_proof(){
+        use crate::{E,indexed_mmcs_overlay::{self as indexed,IndexedPcs,Log},
+            explicit_prefix_challenger::ExplicitPrefixChallenger,semantic_round_binding::SemanticPlan};
+        type V5=p3_uni_stark::StarkConfig<IndexedPcs,E,ExplicitPrefixChallenger>;
+        let air=circuit();let trace=air.trace(&[0,1,1,1,1,1]).unwrap();
+        let folds=air.rows().ilog2()+1;
+        let plan=SemanticPlan::new(folds,folds+crate::LOG_BLOWUP as u32,crate::QUERIES as u32);
+        let mk=|public,log|V5::new(indexed::pcs(public,log),ExplicitPrefixChallenger::with_full_history_plan(plan,None));
+        let mut id=[0u8;64];
+        for (i,w) in air.program.public_digest_words.iter().enumerate(){id[2*i..2*i+2].copy_from_slice(&w.to_be_bytes());}
+        let cfg=mk(None,None);
+        let inst=[StarkInstance::<V5,_>{air:&air,trace:&trace,public_values:air.public_values()}];
+        let prep=mk(Some(id),None);
+        let data=ProverData::from_instances(&prep,&inst).unwrap();
+        let proof=prove_batch(&cfg,&inst,&data).unwrap();
+        let independent=ProverData::<V5>::from_airs_and_degrees(
+            &mk(Some(id),None),&[air.clone()],&[air.rows().ilog2() as usize+cfg.is_zk()]).unwrap();
+        let log:Log=Default::default();
+        let verifier=mk(None,Some(log.clone()));
+        verify_batch(&verifier,&[air.clone()],&proof,&[air.public_values()],&independent.common).unwrap();
+        let records=log.lock().unwrap();
+        let slots:std::collections::BTreeSet<_>=records.iter().map(|e|e.0).collect();
+        assert_eq!(slots,(0..5+folds).collect());
+        assert!(records.iter().all(|(_,node,w,_)| !*node||w.len()==16));
+        // All actual verifier events use unique indexed keys. A collision is
+        // a test failure, not assumed impossible in the QROM proof.
+        let mut reverse=std::collections::BTreeMap::new();
+        for (slot,node,words,digest) in records.iter(){
+            let key=(*slot,*node,words.clone());
+            if let Some(old)=reverse.insert(*digest,key.clone()){assert_eq!(old,key);}
+        }
+        // Cross-slot swap of two proof commitments must reject.
+        drop(records);
+        let mut proof=proof;
+        std::mem::swap(&mut proof.commitments.main,&mut proof.commitments.quotient_chunks);
+        assert!(catch_unwind(AssertUnwindSafe(||verify_batch(&verifier,&[air.clone()],&proof,
+            &[air.public_values()],&independent.common))).map_or(true,|r|r.is_err()));
     }
     #[test]
     fn real_plonky3_logup_proves_cross_row_wiring(){

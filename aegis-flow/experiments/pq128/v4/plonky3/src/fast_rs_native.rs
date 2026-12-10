@@ -9,9 +9,34 @@ type Poly=Vec<u32>;
 type Mat=[Poly;4];
 type Error=&'static str;
 
-#[inline] fn add(a:u32,b:u32)->u32{let x=a+b;if x>=P as u32{x-P as u32}else{x}}
-#[inline] fn sub(a:u32,b:u32)->u32{if a>=b{a-b}else{a+P as u32-b}}
-#[inline] fn mul(a:u32,b:u32)->u32{(u64::from(a)*u64::from(b)%P) as u32}
+// Optional single-thread instrumentation, compiled out of the timing build.
+// Counts actual field operations (pow/inv include their mul calls), not gates.
+#[cfg(feature="fast-rs-operation-count")]
+mod instrumentation {
+    use std::cell::Cell;
+    thread_local! {
+        pub static ADD:Cell<u64>=const{Cell::new(0)};
+        pub static SUB:Cell<u64>=const{Cell::new(0)};
+        pub static MUL:Cell<u64>=const{Cell::new(0)};
+        pub static NTT:Cell<u64>=const{Cell::new(0)};
+        pub static BUTTERFLIES:Cell<u64>=const{Cell::new(0)};
+        pub static MAX_NTT:Cell<u64>=const{Cell::new(0)};
+    }
+    pub fn reset(){ADD.set(0);SUB.set(0);MUL.set(0);NTT.set(0);BUTTERFLIES.set(0);MAX_NTT.set(0);}
+    pub fn counts()->[u64;6]{[ADD.get(),SUB.get(),MUL.get(),NTT.get(),BUTTERFLIES.get(),MAX_NTT.get()]}
+}
+#[cfg(feature="fast-rs-operation-count")]
+pub(crate) use instrumentation::{reset,counts};
+macro_rules! bump {
+    ($counter:ident,$v:expr)=>{{
+        #[cfg(feature="fast-rs-operation-count")]
+        instrumentation::$counter.set(instrumentation::$counter.get().checked_add($v).expect("operation count overflow"));
+    }};
+}
+
+#[inline] fn add(a:u32,b:u32)->u32{bump!(ADD,1);let x=a+b;if x>=P as u32{x-P as u32}else{x}}
+#[inline] fn sub(a:u32,b:u32)->u32{bump!(SUB,1);if a>=b{a-b}else{a+P as u32-b}}
+#[inline] fn mul(a:u32,b:u32)->u32{bump!(MUL,1);(u64::from(a)*u64::from(b)%P) as u32}
 fn pow(mut a:u32,mut n:u64)->u32{let mut z=1;while n!=0{if n&1==1{z=mul(z,a);}a=mul(a,a);n>>=1;}z}
 fn inv(a:u32)->u32{assert_ne!(a,0);pow(a,P-2)}
 fn trim(a:&mut Poly){while a.last()==Some(&0){a.pop();}}
@@ -20,6 +45,10 @@ fn reversed(a:&mut [u32]){
 }
 fn ntt(a:&mut [u32],back:bool)->Result<(),Error>{
     let n=a.len();if !n.is_power_of_two()||n>MAX_NTT{return Err("NTT capacity");}
+    bump!(NTT,1);
+    bump!(BUTTERFLIES,(n as u64/2)*u64::from(n.ilog2()));
+    #[cfg(feature="fast-rs-operation-count")]
+    instrumentation::MAX_NTT.set(instrumentation::MAX_NTT.get().max(n as u64));
     reversed(a);let mut m=2;while m<=n{
         let mut w=pow(G,(P-1)/m as u64);if back{w=inv(w);}
         for block in a.chunks_exact_mut(m){let (lo,hi)=block.split_at_mut(m/2);let mut u=1;
@@ -110,7 +139,7 @@ fn partial(a:&[u32],b:&[u32],stop:usize)->Result<(Poly,Poly),Error>{
     if d.len()>stop||c.len()<=stop{return Err("partial crossing invariant");}
     let [_,_,_,v]=r;Ok((d,v))
 }
-fn eval_word(p:&[u32],n:usize)->Result<Poly,Error>{
+pub(crate) fn eval_word(p:&[u32],n:usize)->Result<Poly,Error>{
     if p.len()>n||!n.is_power_of_two()||n>MAX_NTT{return Err("evaluation shape");}
     let mut a=vec![0;n];let mut v=1;for (x,&c) in a.iter_mut().zip(p){*x=mul(c,v);v=mul(v,G);}
     ntt(&mut a,false)?;reversed(&mut a);Ok(a)

@@ -12,6 +12,7 @@ publish = false
 parallel-sha512-research = ["p3-maybe-rayon/parallel"]
 indexed-mmcs-overlay = [] # requires isolated patched crates
 indexed-e16-overlay = ["indexed-mmcs-overlay"] # requires combined five-crate overlay
+fast-rs-operation-count = [] # instrumentation only, not a production setting
 
 [dependencies]
 p3-air = "=0.8.0"

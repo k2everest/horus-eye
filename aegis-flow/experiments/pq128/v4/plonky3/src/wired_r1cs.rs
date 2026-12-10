@@ -183,6 +183,10 @@ impl WiredAir{
         Ok(RowMajorMatrix::new(trace,GATE_WIDTH))
     }
     pub(crate) fn rows(&self)->usize{self.program.rows}
+    #[cfg(all(test,feature="indexed-e16-overlay"))]
+    pub(crate) fn trusted_counts(&self)->(usize,usize){
+        (self.program.gates.len(),self.program.wire_count)
+    }
     pub(crate) fn public_values(&self)->Vec<F>{
         self.program.public_digest_words.iter().copied().map(F::from_u16).collect()
     }

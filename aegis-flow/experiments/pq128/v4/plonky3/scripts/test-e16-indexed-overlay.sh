@@ -80,3 +80,16 @@ done
 # regression must not run against the intentionally patched Monty backend.
 cargo "${args[@]}" test --release --offline --features indexed-e16-overlay \
  --manifest-path "$out/lab/v4/plonky3/Cargo.toml" native_e16_indexed_full_history_768_wired -- --test-threads=1
+# Public program sizing only: no private assignment or full proof allocation.
+node aegis-flow/experiments/pq128/v4/prepare-e16-algebraic-public-program.mjs "$out/financial-program.bin"
+export AEGIS_E16_PUBLIC_PROGRAM="$out/financial-program.bin"
+export AEGIS_E16_SHAPE_REPORT="$out/financial-shape.json"
+cargo "${args[@]}" test --release --offline --features indexed-e16-overlay \
+ --manifest-path "$out/lab/v4/plonky3/Cargo.toml" native_e16_financial_public_algebraic_shape -- --test-threads=1 --nocapture
+node --input-type=module - "$AEGIS_E16_SHAPE_REPORT" <<'JS'
+import {readFileSync} from 'node:fs';
+import {closure} from './aegis-flow/experiments/pq128/qrom-research/rrbr-e16-algebraic-closure.mjs';
+const r=closure(JSON.parse(readFileSync(process.argv[2],'utf8')));
+console.log('AEGIS_E16_CONDITIONAL_CLOSURE',JSON.stringify(r));
+if(!r.algebraicTermsBelowTerminal||!r.conditionalResidualComponentPass||!r.mask.upstreamBudgetPass)throw Error('CONDITIONAL_SCREEN_FAILED');
+JS

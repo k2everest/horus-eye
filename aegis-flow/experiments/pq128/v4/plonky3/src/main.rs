@@ -25,6 +25,8 @@ mod indexed_mmcs_e16;
 mod semantic_prefix_replay_e16;
 #[cfg(all(test,feature="indexed-e16-overlay"))]
 mod native_e16_indexed_full_history;
+#[cfg(all(test,feature="indexed-e16-overlay"))]
+mod native_e16_algebraic_audit;
 #[cfg(test)]
 mod rrbr_ali_polynomial;
 #[cfg(test)]

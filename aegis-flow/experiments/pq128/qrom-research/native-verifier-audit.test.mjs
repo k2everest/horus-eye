@@ -43,10 +43,20 @@ const audit=()=>{
   const path=indices.map(index=>Array.from({length:13},()=>{
     index>>=1;return index;
   }));
-  const rowInventory=(kind,commitment_index,log_rows,matrix_count,public_preprocessed,projected)=>({
-    kind,commitment_index,log_rows,matrix_count,public_preprocessed,
-    rows:2**log_rows,query_slots:320,distinct_projected_rows:new Set(projected).size,
-  });
+  const rowInventory=(kind,commitment_index,log_rows,matrix_count,public_preprocessed,projected)=>{
+    const leaves=new Set(projected);
+    let frontier=leaves;
+    let node_hashes=0,boundary_hashes=0;
+    for(let level=log_rows;level>3;level--){
+      for(const row of frontier)if(!frontier.has(row^1))boundary_hashes++;
+      frontier=new Set([...frontier].map(row=>row>>1));
+      node_hashes+=frontier.size;
+    }
+    return {kind,commitment_index,log_rows,matrix_count,public_preprocessed,
+      rows:2**log_rows,query_slots:320,distinct_projected_rows:leaves.size,
+      opening_cost:{cap_roots:8,leaf_hashes:leaves.size,node_hashes,boundary_hashes,
+        clean_checkio_oracle_calls:2*(leaves.size+node_hashes)}};
+  };
   const commitments=[
     ...[1,1,8,1,1].map((matrices,i)=>rowInventory('pcs_input',i,16,matrices,i===3,indices)),
     ...Array.from({length:13},(_,i)=>rowInventory('fri_fold',i,15-i,1,false,path.map(row=>row[i]))),
@@ -89,7 +99,7 @@ const audit=()=>{
     named_verifier_challenges:named,
     typed_replay:{
       mmcs_cpb_inventory:{
-        schema:'AEGIS_NATIVE_MMCS_CPB_INVENTORY_V1',input_commitments:5,fri_commitments:13,
+        schema:'AEGIS_NATIVE_MMCS_CPB_INVENTORY_V2',input_commitments:5,fri_commitments:13,
         multiproof_batches:18,authenticated_row_slots:5760,
         distinct_projected_rows:commitments.reduce((sum,entry)=>sum+entry.distinct_projected_rows,0),
         commitments,actual_quantum_cpb_invocations:null,
@@ -149,6 +159,10 @@ test('real-verifier JSON schema has fail-closed query/geometry validation',()=>{
   assert.equal(r.authenticated_row_slots,5760);
   assert.ok(r.distinct_projected_rows<5760);
   assert.equal(r.actual_quantum_cpb_invocations,null);
+  assert.equal(r.quantum_extraction_oracle_calls,null);
+  assert.equal(r.quantum_state_restoration_oracle_calls,null);
+  assert.equal(r.modeled_clean_checkio_oracle_calls, audit().typed_replay.mmcs_cpb_inventory
+    .commitments.reduce((sum,entry)=>sum+entry.opening_cost.clean_checkio_oracle_calls,0));
   assert.equal(r.structural_consistency_checked,true);
   assert.equal(r.trusted_executable_attested,false);
   assert.equal(r.quantum_extraction_proved,false);
@@ -248,6 +262,9 @@ test('MMCS inventory must account for every matrix, projection and repeated quer
     inventory=>{inventory.commitments[3].public_preprocessed=false;},
     inventory=>{inventory.commitments[17].rows=16;},
     inventory=>{inventory.authenticated_row_slots--;},
+    inventory=>{inventory.commitments[1].opening_cost.cap_roots=4;},
+    inventory=>{inventory.commitments[1].opening_cost.boundary_hashes++;},
+    inventory=>{inventory.commitments[1].opening_cost.clean_checkio_oracle_calls++;},
     inventory=>{inventory.actual_quantum_cpb_invocations=inventory.multiproof_batches;},
   ];
   for(const change of changes){

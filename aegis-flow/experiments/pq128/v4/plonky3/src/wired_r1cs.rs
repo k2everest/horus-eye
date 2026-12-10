@@ -936,6 +936,40 @@ mod tests{
         bytes[PROGRAM_MAGIC.len()+8]=77;
         assert!(PublicProgram::from_bytes(&bytes).is_err());
     }
+    // V5 is intentionally test-only: no legacy CLI, scheme or receipt change.
+    #[test]
+    fn explicit_prefix_wired_roundtrip_and_legacy_separation(){
+        use crate::{Pcs,E,explicit_prefix_challenger::ExplicitPrefixChallenger};
+        type V5 = p3_uni_stark::StarkConfig<Pcs,E,ExplicitPrefixChallenger>;
+        let air=circuit();
+        let trace=air.trace(&[0,1,1,1,1,1]).unwrap();
+        let (pcs,_)=crate::pcs_and_challenger(None);
+        let cfg=V5::new(pcs,ExplicitPrefixChallenger::new());
+        let make_prep=||{
+            let mut id=[0u8;64];
+            for (i,word) in air.program.public_digest_words.iter().enumerate(){
+                id[2*i..2*i+2].copy_from_slice(&word.to_be_bytes());
+            }
+            let (pcs,_)=crate::pcs_and_challenger(Some(&id));
+            V5::new(pcs,ExplicitPrefixChallenger::new())
+        };
+        let inst=[StarkInstance::<V5,_>{air:&air,trace:&trace,public_values:air.public_values()}];
+        let data=ProverData::from_instances(&make_prep(),&inst).unwrap();
+        let proof=prove_batch(&cfg,&inst,&data).unwrap();
+        let independent=ProverData::<V5>::from_airs_and_degrees(
+            &make_prep(),&[air.clone()],&[air.rows().ilog2() as usize+cfg.is_zk()]).unwrap();
+        verify_batch(&cfg,&[air.clone()],&proof,&[air.public_values()],&independent.common).unwrap();
+        let bytes=postcard::to_allocvec(&proof).unwrap();
+        let legacy=||->Result<(),()>{
+            let decoded:BatchProof<Config>=postcard::from_bytes(&bytes).map_err(|_|())?;
+            let cfg=config();
+            let independent=ProverData::<Config>::from_airs_and_degrees(
+                &preprocessing_config(&air),&[air.clone()],&[air.rows().ilog2() as usize+cfg.is_zk()]).map_err(|_|())?;
+            verify_batch(&cfg,&[air.clone()],&decoded,&[air.public_values()],&independent.common).map_err(|_|())
+        };
+        assert!(catch_unwind(AssertUnwindSafe(legacy)).map_or(true,|result|result.is_err()),
+            "legacy verifier must reject V5 transcript proof");
+    }
     #[test]
     fn real_plonky3_logup_proves_cross_row_wiring(){
         let air=circuit();

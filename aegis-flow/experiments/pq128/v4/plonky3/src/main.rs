@@ -8,6 +8,8 @@ mod wired_r1cs;
 mod audit_challenger;
 mod native_transcript_replay;
 #[cfg(test)]
+mod explicit_prefix_challenger;
+#[cfg(test)]
 mod rrbr_ali_polynomial;
 #[cfg(test)]
 mod rrbr_deep_batch;

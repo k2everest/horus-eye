@@ -939,26 +939,38 @@ mod tests{
     // V5 is intentionally test-only: no legacy CLI, scheme or receipt change.
     #[test]
     fn explicit_prefix_wired_roundtrip_and_legacy_separation(){
-        use crate::{Pcs,E,explicit_prefix_challenger::ExplicitPrefixChallenger};
+        use crate::{Pcs,E,explicit_prefix_challenger::{ExplicitPrefixChallenger,BindingLog},
+            semantic_round_binding::SemanticPlan};
         type V5 = p3_uni_stark::StarkConfig<Pcs,E,ExplicitPrefixChallenger>;
         let air=circuit();
         let trace=air.trace(&[0,1,1,1,1,1]).unwrap();
+        // Pinned binary FRI, hiding doubles trace degree; max input LDE
+        // height = log2(rows)+1+LOG_BLOWUP, final height LOG_BLOWUP.
+        let folds=air.rows().ilog2()+1;
+        let plan=SemanticPlan::new(folds,folds+crate::LOG_BLOWUP as u32,crate::QUERIES as u32);
         let (pcs,_)=crate::pcs_and_challenger(None);
-        let cfg=V5::new(pcs,ExplicitPrefixChallenger::new());
+        let cfg=V5::new(pcs,ExplicitPrefixChallenger::with_plan(plan,None));
         let make_prep=||{
             let mut id=[0u8;64];
             for (i,word) in air.program.public_digest_words.iter().enumerate(){
                 id[2*i..2*i+2].copy_from_slice(&word.to_be_bytes());
             }
             let (pcs,_)=crate::pcs_and_challenger(Some(&id));
-            V5::new(pcs,ExplicitPrefixChallenger::new())
+            V5::new(pcs,ExplicitPrefixChallenger::with_plan(plan,None))
         };
         let inst=[StarkInstance::<V5,_>{air:&air,trace:&trace,public_values:air.public_values()}];
         let data=ProverData::from_instances(&make_prep(),&inst).unwrap();
         let proof=prove_batch(&cfg,&inst,&data).unwrap();
         let independent=ProverData::<V5>::from_airs_and_degrees(
             &make_prep(),&[air.clone()],&[air.rows().ilog2() as usize+cfg.is_zk()]).unwrap();
-        verify_batch(&cfg,&[air.clone()],&proof,&[air.public_values()],&independent.common).unwrap();
+        let actual:BindingLog=Default::default();
+        let (pcs,_)=crate::pcs_and_challenger(None);
+        let verify_cfg=V5::new(pcs,ExplicitPrefixChallenger::with_plan(plan,Some(actual.clone())));
+        verify_batch(&verify_cfg,&[air.clone()],&proof,&[air.public_values()],&independent.common).unwrap();
+        let replay:BindingLog=Default::default();
+        crate::semantic_prefix_replay::replay(&air,&proof,&independent.common,plan,replay.clone()).unwrap();
+        assert_eq!(*actual.lock().unwrap(),*replay.lock().unwrap(),
+            "native verification and independently typed replay must agree on frames and every digest");
         let bytes=postcard::to_allocvec(&proof).unwrap();
         let legacy=||->Result<(),()>{
             let decoded:BatchProof<Config>=postcard::from_bytes(&bytes).map_err(|_|())?;

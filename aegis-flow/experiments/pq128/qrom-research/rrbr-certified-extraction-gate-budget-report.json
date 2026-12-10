@@ -1,0 +1,77 @@
+{
+  "schema": "AEGIS_CONDITIONAL_EXTRACTION_GATE_BUDGET_V1",
+  "benchmark_job": 149301091724,
+  "measured": [
+    {
+      "N": 65536,
+      "seconds": 0.523369,
+      "peakKib": 5992,
+      "fieldOps": 393677051
+    },
+    {
+      "N": 262144,
+      "seconds": 2.658692,
+      "peakKib": 17368,
+      "fieldOps": 1961249035
+    },
+    {
+      "N": 1048576,
+      "seconds": 12.902373,
+      "peakKib": 61324,
+      "fieldOps": 9543495723
+    }
+  ],
+  "residual": {
+    "a": {
+      "scalar": "37766891238746",
+      "pair": "75541810387500",
+      "primitiveGates": "8388608",
+      "arithmeticPrimitiveGates": "2721680552896301312350617600000"
+    },
+    "d": {
+      "M": "36893488147419103232",
+      "stages": "24",
+      "comparators": "39568266038106988216320",
+      "gateEnvelope": "15961998866545693264549307744256"
+    },
+    "known": "18683679419441994576899925344256",
+    "knownFits": true,
+    "total": null,
+    "missing": [
+      "adversary",
+      "verifier",
+      "oracle",
+      "other"
+    ],
+    "conditionalAllocationPass": false,
+    "fullGateCertificate": false,
+    "pq128Demonstrated": false
+  },
+  "workFactor": {
+    "a": {
+      "scalar": "37766891238746",
+      "pair": "75541810387500",
+      "primitiveGates": "8388608",
+      "arithmeticPrimitiveGates": "2721680552896301312350617600000"
+    },
+    "d": {
+      "M": "680564733841876926926749214863536422912",
+      "stages": "24",
+      "comparators": "2853267646632069016140396083315376453058560",
+      "gateEnvelope": "1149425365834588554451004255780334211115026697158656"
+    },
+    "known": "1149425365834588554453725936333230512427377314758656",
+    "knownFits": false,
+    "total": null,
+    "missing": [
+      "adversary",
+      "verifier",
+      "oracle",
+      "other"
+    ],
+    "conditionalAllocationPass": false,
+    "fullGateCertificate": false,
+    "pq128Demonstrated": false
+  },
+  "pq128": false
+}

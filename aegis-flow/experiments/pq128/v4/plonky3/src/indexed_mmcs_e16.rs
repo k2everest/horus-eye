@@ -176,3 +176,68 @@ fn fast_rs_native_authenticated_erasures_actual_mmcs(){
     let mut forged=rows.clone();forged[0][0][0]+=F::ONE;
     assert!(verifier.verify_multi_batch(&cap,&dims,&indices,&forged,&proof).is_err());
 }
+
+/// Private research-only collector of authenticated openings under ONE
+/// immutable main cap. No historical hash logs and no quantum state repair.
+struct AuthenticatedMainCollector {
+    cap:<IndexedMmcs as MmcsTrait<F>>::Commitment,
+    top:usize,max_rows:usize,max_batches:usize,batches:usize,
+    rows:std::collections::BTreeMap<usize,[u32;2]>,
+}
+impl AuthenticatedMainCollector {
+    fn new(cap:<IndexedMmcs as MmcsTrait<F>>::Commitment,top:usize,max_rows:usize,max_batches:usize)
+     ->Result<Self,&'static str>{
+        if !top.is_power_of_two()||top<32||top>1<<26||max_rows==0||max_rows>top||max_batches==0||
+            cap.roots().len()!=8{return Err("collector geometry");}
+        Ok(Self{cap,top,max_rows,max_batches,batches:0,rows:Default::default()})
+    }
+    fn append(&mut self,indices:&[usize],rows:&[Vec<Vec<F>>],proof:&<IndexedMmcs as MmcsTrait<F>>::MultiProof)
+     ->Result<(),&'static str>{
+        if self.batches>=self.max_batches||indices.is_empty()||indices.len()>768||
+            indices.len()!=rows.len()||indices.iter().any(|&i|i>=self.top)||
+            rows.iter().any(|r|r.len()!=1||r[0].len()!=18){return Err("collector batch shape");}
+        let mut pending=std::collections::BTreeMap::new();
+        for (&i,r) in indices.iter().zip(rows){
+            let v=[r[0][0].as_canonical_u32(),r[0][1].as_canonical_u32()];
+            if self.rows.get(&i).is_some_and(|x|*x!=v)||
+                pending.insert(i,v).is_some_and(|x|x!=v){return Err("conflicting opening");}
+        }
+        if self.rows.len()+pending.keys().filter(|i|!self.rows.contains_key(*i)).count()>self.max_rows{
+            return Err("collector capacity");
+        }
+        let verifier=IndexedMmcs::make(Some(0),None,None);
+        verifier.verify_multi_batch(&self.cap,&[Dimensions{height:self.top,width:18}],indices,rows,proof)
+            .map_err(|_|"collector authentication")?;
+        self.rows.extend(pending);self.batches+=1;Ok(())
+    }
+    fn decode(&self,n:usize,t:usize,max_points:usize)
+     ->Result<Option<crate::fast_rs_native::ErasureMainCandidate>,&'static str>{
+        if n.checked_mul(16)!=Some(self.top){return Err("collector domain");}
+        let rows:Vec<_>=self.rows.iter().map(|(&i,&v)|(i,v)).collect();
+        crate::fast_rs_native::recover_main_erasures(n,t,max_points,&rows)
+    }
+}
+#[test]
+fn fast_rs_native_authenticated_collector_fixed_cap(){
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+    use crate::fast_rs_native::eval_word;
+    let n=4;let top=16*n;let a=eval_word(&[1,2,3],top).unwrap();let b=eval_word(&[2,0,5],top).unwrap();
+    let mut values=vec![F::ZERO;top*18];
+    for i in 0..top{values[i*18]=F::from_u32(a[i]);values[i*18+1]=F::from_u32(b[i]);}
+    let prover=IndexedMmcs::make(Some(0),None,None);
+    let (cap,data)=prover.commit(vec![RowMajorMatrix::new(values.clone(),18)]);
+    values[10*18]+=F::ONE;
+    let (_,other)=prover.commit(vec![RowMajorMatrix::new(values,18)]);
+    let mut c=AuthenticatedMainCollector::new(cap,top,16,3).unwrap();
+    for indices in [&[0,1,2,3,4,5][..],&[4,5,6,7,8,9][..]]{
+        let (rows,proof)=prover.open_multi_batch(indices,&data);c.append(indices,&rows,&proof).unwrap();
+    }
+    assert_eq!(c.rows.len(),10);assert_eq!(c.batches,2);
+    let (rows,proof)=prover.open_multi_batch(&[10,11],&other);
+    assert!(c.append(&[10,11],&rows,&proof).is_err());
+    assert_eq!(c.rows.len(),10);assert_eq!(c.batches,2);
+    let cand=c.decode(n,0,top).unwrap().unwrap();
+    let expected=crate::fast_rs_native::recover_main(n,top,|i|Ok([a[i],b[i]])).unwrap().unwrap();
+    assert_eq!(cand.columns,expected.columns);
+}

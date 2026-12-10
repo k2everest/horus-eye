@@ -25,7 +25,7 @@ const edits={
   "fri/src/two_adic_pcs.rs": [
     [
       "    fn commit(\n        &self,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {",
-      "    fn commit(\n        &self,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {\n        self.commit_at(0, evaluations)\n    }\n\n    fn commit_at(\n        &self,\n        slot: u32,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {"
+      "    fn commit(\n        &self,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {\n        Pcs::<Challenge, Challenger>::commit_at(self, 0, evaluations)\n    }\n\n    fn commit_at(\n        &self,\n        slot: u32,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {"
     ],
     [
       "            self.mmcs.commit(ldes),",
@@ -39,7 +39,7 @@ const edits={
   "fri/src/hiding_pcs.rs": [
     [
       "    fn commit(\n        &self,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {",
-      "    fn commit(\n        &self,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {\n        self.commit_at(0, evaluations)\n    }\n\n    fn commit_at(\n        &self,\n        slot: u32,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {"
+      "    fn commit(\n        &self,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {\n        Pcs::<Challenge, Challenger>::commit_at(self, 0, evaluations)\n    }\n\n    fn commit_at(\n        &self,\n        slot: u32,\n        evaluations: impl IntoIterator<Item = (Self::Domain, RowMajorMatrix<Val>)>,\n    ) -> Result<(Self::Commitment, Self::ProverData), Self::ProverError> {"
     ],
     [
       "Pcs::<Challenge, Challenger>::commit(&self.inner, randomized_evaluations)?",

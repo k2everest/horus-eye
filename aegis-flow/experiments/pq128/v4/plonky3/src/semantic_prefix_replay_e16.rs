@@ -61,6 +61,16 @@ pub(crate) fn replay(air:&WiredAir,proof:&BatchProof<SC>,common:&CommonData<SC>,
     let mut heights:Vec<usize>=claims.iter().flat_map(|c|c.matrices.iter()
         .map(|m|m.domain.size().ilog2() as usize+LOG_BLOWUP)).collect();
     heights.sort_unstable_by(|a,b|b.cmp(a));heights.dedup();
+    let native_shape=crate::native_e16_algebraic_audit::shape(air);
+    let mut ladder=std::collections::BTreeMap::<usize,usize>::new();
+    for c in &claims{for m in &c.matrices{
+        let h=m.domain.size().ilog2() as usize+LOG_BLOWUP;
+        for point in &m.points{*ladder.entry(h).or_default()+=point.values.len();}
+    }}
+    assert_eq!(ladder.len(),1,"single-height audited profile");
+    assert_eq!(*ladder.values().max().unwrap() as u64,native_shape["gamma_terms"].as_u64().unwrap());
+    assert_eq!(proof.opened_values.instances[0].base_opened_values.quotient_chunks.len() as u64,
+        native_shape["quotient_chunks"].as_u64().unwrap());
     let height=*heights.first().ok_or(())?;
     let fs=FriShape::new(&pp,&heights,height);
     if fs.log_arities.len()!=plan.folds as usize||fs.log_arities.iter().any(|&a|a!=1)||

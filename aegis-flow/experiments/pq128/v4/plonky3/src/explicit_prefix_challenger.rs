@@ -35,13 +35,16 @@ pub(crate) struct ExplicitPrefixChallenger {
     samples: u32,
     after_sample: bool,
     plan: Option<SemanticPlan>,
+    vector_mode: bool,
+    vector_prefix: Vec<u8>,
+    round_anchor: Option<(u32,usize)>,
     caps: u32,
     log: Option<BindingLog>,
 }
 impl ExplicitPrefixChallenger {
     pub(crate) fn new() -> Self {
         let mut t = Self { transcript: Vec::new(), round: 0, index: 0,
-            samples: 0, after_sample: false, plan:None,caps:0,log:None };
+            samples: 0, after_sample: false, plan:None,vector_mode:false,vector_prefix:Vec::new(),round_anchor:None,caps:0,log:None };
         t.frame(0, CONTEXT);
         t
     }
@@ -54,6 +57,12 @@ impl ExplicitPrefixChallenger {
             payload.extend_from_slice(&v.to_be_bytes());
         }
         c.frame(6,&payload);
+        c
+    }
+    pub(crate) fn with_vector_plan(plan:SemanticPlan,log:Option<BindingLog>)->Self{
+        let mut c=Self::with_plan(plan,log);
+        c.vector_mode=true;
+        c.vector_prefix=c.transcript.clone();
         c
     }
     pub(crate) fn assert_complete(&self){
@@ -86,10 +95,30 @@ impl ExplicitPrefixChallenger {
             self.index = 0;
             self.after_sample = false;
         }
+        if self.vector_mode {
+            let plan=self.plan.expect("vector plan required");
+            if self.samples>0 {
+                let prev=plan.coordinate(self.samples-1).expect("previous coordinate");
+                let next=plan.coordinate(self.samples).expect("observation after last challenge");
+                assert_ne!(prev.round,next.round,"observation inside logical vector round");
+            }
+            assert!(bytes.len()<=MAX_PREFIX-5 &&
+                self.vector_prefix.len()<=MAX_PREFIX-5-bytes.len());
+            self.vector_prefix.push(kind);
+            self.vector_prefix.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+            self.vector_prefix.extend_from_slice(bytes);
+        }
         self.frame(kind, bytes);
     }
-    fn start_sample(&self) {
+    fn start_sample(&mut self) {
         assert!(self.samples < MAX_SAMPLES, "sample limit");
+        if self.vector_mode {
+            let coord=self.plan.unwrap().coordinate(self.samples).expect("unexpected sample");
+            if let Some((round,len))=self.round_anchor {
+                if round==coord.round {assert_eq!(len,self.vector_prefix.len(),"vector prefix changed");}
+            }
+            self.round_anchor=Some((coord.round,self.vector_prefix.len()));
+        }
     }
     fn finish_sample(&mut self, kind: u8, bytes: &[u8]) {
         self.frame(kind, bytes);
@@ -101,6 +130,22 @@ impl ExplicitPrefixChallenger {
     // kind || dimension/bit width || coefficient index || rejection counter.
     fn digest(&self, kind: u8, dimension: u32, coefficient: u32, retry: u32) -> [u8;64] {
         let mut h = Sha512::new();
+        if self.vector_mode {
+            let c=self.check_coordinate(kind,dimension).expect("vector coordinate");
+            assert_eq!(coefficient,0);
+            assert!(retry<RETRIES && (!c.is_bits||retry==0));
+            h.update(b"AEGIS_V5_P3_VECTOR_PREFIX_SHA512_V1\0");
+            h.update((self.vector_prefix.len() as u64).to_be_bytes());
+            h.update(&self.vector_prefix);
+            h.update(c.round.to_be_bytes());
+            h.update([c.stage]);
+            h.update(c.draw.to_be_bytes());
+            h.update(c.coefficient.to_be_bytes());
+            h.update(retry.to_be_bytes());
+            let digest:[u8;64]=h.finalize().into();
+            self.record(BindingEvent::Hash(c,retry,digest));
+            return digest;
+        }
         h.update(if self.plan.is_some(){b"AEGIS_V5_P3_SEMANTIC_PREFIX_SHA512_V1\0".as_slice()}else{DOMAIN});
         h.update((self.transcript.len() as u64).to_be_bytes());
         h.update(&self.transcript);
@@ -241,4 +286,24 @@ fn explicit_prefix_rejection_is_bounded_and_zero_pow_is_canonical() {
     assert!(c.check_witness(0,F::ZERO));
     assert!(!c.check_witness(1,F::ZERO));
     assert_eq!(before,c.transcript);
+}
+
+#[test]
+fn vector_prefix_ignores_previous_samples_and_rejects_midround_absorb(){
+    use std::panic::{catch_unwind,AssertUnwindSafe};
+    let p=SemanticPlan::new(13,16,320);
+    let mut c=ExplicitPrefixChallenger::with_vector_plan(p,None);
+    c.caps=2; // isolated coordinate test; native caps checked in WiredAir test
+    let prefix=c.vector_prefix.clone();
+    let _:F=c.sample();
+    assert_eq!(c.vector_prefix,prefix);
+    assert!(catch_unwind(AssertUnwindSafe(||c.observe(F::ONE))).is_err());
+    let mut a=ExplicitPrefixChallenger::with_vector_plan(p,None);
+    a.caps=2;
+    let mut b=a.clone();
+    a.samples=1;b.samples=1;
+    // A prior sample frame is audit data only, not a key coordinate.
+    b.transcript.push(42);
+    assert_eq!(a.digest(FIELD,1,0,0),b.digest(FIELD,1,0,0));
+    assert_ne!(a.digest(FIELD,1,0,0),a.digest(FIELD,1,0,1));
 }

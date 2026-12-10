@@ -15,7 +15,7 @@ type SC=StarkConfig<Pcs,E,ExplicitPrefixChallenger>;
 pub(crate) fn replay(air:&WiredAir,proof:&BatchProof<SC>,common:&CommonData<SC>,
     plan:SemanticPlan,log:BindingLog)->Result<(),()>{
     let (pcs,_)=crate::pcs_and_challenger(None);
-    let cfg=SC::new(pcs,ExplicitPrefixChallenger::with_plan(plan,Some(log)));
+    let cfg=SC::new(pcs,ExplicitPrefixChallenger::with_vector_plan(plan,Some(log)));
     let mut challenger=cfg.initialise_challenger();
     let shape=BatchShape{
         trace_widths:vec![GATE_WIDTH],public_value_counts:vec![32],

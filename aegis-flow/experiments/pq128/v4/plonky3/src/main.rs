@@ -10,6 +10,10 @@ mod native_transcript_replay;
 #[cfg(test)]
 mod explicit_prefix_challenger;
 #[cfg(test)]
+mod semantic_round_binding;
+#[cfg(test)]
+mod semantic_prefix_replay;
+#[cfg(test)]
 mod rrbr_ali_polynomial;
 #[cfg(test)]
 mod rrbr_deep_batch;

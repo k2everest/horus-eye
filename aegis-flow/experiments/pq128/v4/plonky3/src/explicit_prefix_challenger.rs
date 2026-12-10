@@ -7,6 +7,15 @@ use p3_field::{BasedVectorSpace, PrimeCharacteristicRing, PrimeField32};
 use p3_symmetric::{Hash, MerkleCap};
 use sha2::{Digest, Sha512};
 use crate::F;
+use crate::semantic_round_binding::{SemanticPlan,Coordinate};
+use std::sync::{Arc,Mutex};
+
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub(crate) enum BindingEvent {
+    Frame(u8,Vec<u8>),
+    Hash(Coordinate,u32,[u8;64]),
+}
+pub(crate) type BindingLog=Arc<Mutex<Vec<BindingEvent>>>;
 
 const DOMAIN: &[u8] = b"AEGIS_V5_P3_EXPLICIT_PREFIX_SHA512_V1\0";
 const CONTEXT: &[u8] = b"AEGIS_V5_WIRED_PREFIX_LAB_V1";
@@ -25,13 +34,41 @@ pub(crate) struct ExplicitPrefixChallenger {
     index: u32,
     samples: u32,
     after_sample: bool,
+    plan: Option<SemanticPlan>,
+    caps: u32,
+    log: Option<BindingLog>,
 }
 impl ExplicitPrefixChallenger {
     pub(crate) fn new() -> Self {
         let mut t = Self { transcript: Vec::new(), round: 0, index: 0,
-            samples: 0, after_sample: false };
+            samples: 0, after_sample: false, plan:None,caps:0,log:None };
         t.frame(0, CONTEXT);
         t
+    }
+    pub(crate) fn with_plan(plan:SemanticPlan,log:Option<BindingLog>)->Self{
+        let mut c=Self::new();
+        c.plan=Some(plan);
+        c.log=log;
+        let mut payload=b"V5_SEMANTIC_COORDINATE_PLAN_V1".to_vec();
+        for v in [plan.folds,plan.query_bits,plan.queries]{
+            payload.extend_from_slice(&v.to_be_bytes());
+        }
+        c.frame(6,&payload);
+        c
+    }
+    pub(crate) fn assert_complete(&self){
+        if let Some(p)=self.plan { assert_eq!(self.samples,p.total_samples()); }
+    }
+    fn record(&self,e:BindingEvent){
+        if let Some(l)=&self.log { l.lock().unwrap().push(e); }
+    }
+    fn check_coordinate(&self,kind:u8,dimension:u32)->Option<Coordinate>{
+        let p=self.plan?;
+        let c=p.coordinate(self.samples).expect("unexpected extra native challenge");
+        assert_eq!(self.caps,c.cap_count,"unexpected commitment count");
+        if c.is_bits {assert_eq!(kind,BITS);assert_eq!(dimension,p.query_bits);}
+        else {assert_eq!(kind,FIELD);assert_eq!(dimension,1,"typed codec must sample base coefficients");}
+        Some(c)
     }
     fn frame(&mut self, kind: u8, payload: &[u8]) {
         assert!(payload.len() <= MAX_PREFIX &&
@@ -41,6 +78,7 @@ impl ExplicitPrefixChallenger {
         self.transcript.push(kind);
         self.transcript.extend_from_slice(&(payload.len() as u32).to_be_bytes());
         self.transcript.extend_from_slice(payload);
+        if self.log.is_some(){self.record(BindingEvent::Frame(kind,payload.to_vec()));}
     }
     fn absorb(&mut self, kind: u8, bytes: &[u8]) {
         if self.after_sample {
@@ -63,7 +101,7 @@ impl ExplicitPrefixChallenger {
     // kind || dimension/bit width || coefficient index || rejection counter.
     fn digest(&self, kind: u8, dimension: u32, coefficient: u32, retry: u32) -> [u8;64] {
         let mut h = Sha512::new();
-        h.update(DOMAIN);
+        h.update(if self.plan.is_some(){b"AEGIS_V5_P3_SEMANTIC_PREFIX_SHA512_V1\0".as_slice()}else{DOMAIN});
         h.update((self.transcript.len() as u64).to_be_bytes());
         h.update(&self.transcript);
         h.update(self.round.to_be_bytes());
@@ -72,7 +110,16 @@ impl ExplicitPrefixChallenger {
         h.update(dimension.to_be_bytes());
         h.update(coefficient.to_be_bytes());
         h.update(retry.to_be_bytes());
-        h.finalize().into()
+        let coordinate=self.check_coordinate(kind,dimension);
+        if let Some(c)=coordinate{
+            h.update(c.round.to_be_bytes());
+            h.update([c.stage]);
+            h.update(c.draw.to_be_bytes());
+            h.update(c.coefficient.to_be_bytes());
+        }
+        let digest:[u8;64]=h.finalize().into();
+        if let Some(c)=coordinate{self.record(BindingEvent::Hash(c,retry,digest));}
+        digest
     }
     fn coefficient_with(mut next: impl FnMut(u32) -> u128) -> Option<(u32,u32)> {
         let threshold = 0u128.wrapping_sub(P) % P;
@@ -89,6 +136,7 @@ impl ExplicitPrefixChallenger {
         payload.extend_from_slice(&(N as u32).to_be_bytes());
         payload.extend_from_slice(&(roots.len() as u32).to_be_bytes());
         for root in roots { for word in root { payload.extend_from_slice(&word.to_be_bytes()); } }
+        self.caps=self.caps.checked_add(1).expect("commitment count overflow");
         self.absorb(2, &payload);
     }
 }

@@ -162,3 +162,17 @@ pub(crate) fn check_and_extract(db:&Database,s:u32,cap:&[D],dims:&[Dimensions],i
     }
     Ok(())
 }
+
+/// Bounded lab materialization of a single fixed database's completed words.
+/// Matrix-major, row-major, base-field coordinates; no prover data or hash calls.
+/// Native polynomial decoding must use the verifier's actual LDE point order.
+pub(crate) fn materialize_fixed_words(db:&Database,s:u32,cap:&[D],dims:&[Dimensions],
+    max_elements:usize)->Result<Vec<Vec<Vec<F>>>,&'static str>{
+    geometry(cap,dims)?;
+    let total=dims.iter().try_fold(0usize,|n,d|n.checked_add(d.height.checked_mul(d.width)?))
+        .ok_or("materialization overflow")?;
+    if total>max_elements{return Err("materialization budget");}
+    dims.iter().enumerate().map(|(m,d)|{
+        (0..d.height).map(|j|completed_row(db,s,cap,dims,m,j)).collect()
+    }).collect()
+}

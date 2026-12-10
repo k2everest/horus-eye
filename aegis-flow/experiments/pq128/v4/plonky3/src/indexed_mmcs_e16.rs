@@ -122,3 +122,29 @@ pub(crate) fn pcs(public:Option<[u8;64]>,log:Option<Log>)->IndexedPcs{
     IndexedPcs::new(Radix2Bowers::default(),mmcs,fri,RANDOM_CODEWORDS,
         pcs_rng(public.as_ref(),b"V5_E16_INDEXED_PUBLIC_PCS"))
 }
+
+#[test]
+fn fast_rs_native_sparse_indexed_actual_mmcs(){
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+    use crate::indexed_database_extraction::{visit_sparse_main,completed_row};
+    let n=64;let dims=[Dimensions{height:n,width:18}];
+    let log:Log=Default::default();
+    let prover=IndexedMmcs::make(Some(0),None,Some(log.clone()));
+    let values:Vec<F>=(0..n*18).map(|i|F::from_u32((i%101) as u32)).collect();
+    let (cap,_)=prover.commit(vec![RowMajorMatrix::new(values,18)]);
+    let events=log.lock().unwrap();
+    for stride in [1usize,2,3,5,events.len()+1]{
+        let filtered:Vec<_>=events.iter().step_by(stride).cloned().collect();
+        let db=Database::new(&filtered).unwrap();let mut actual=vec![[crate::F::ZERO;2];n];
+        let (visits,support)=visit_sparse_main(&db,cap.roots(),&dims,2*n-8,|i,row|{
+            actual[i]=row;Ok(())
+        }).unwrap();
+        assert!(visits<=2*n-8);
+        let expected:Vec<_>=(0..n).map(|i|{
+            let row=completed_row(&db,0,cap.roots(),&dims,0,i).unwrap();[row[0],row[1]]
+        }).collect();
+        assert_eq!(actual,expected);
+        assert_eq!(support,[0,1].map(|c|expected.iter().filter(|row|row[c]!=crate::F::ZERO).count()));
+    }
+}

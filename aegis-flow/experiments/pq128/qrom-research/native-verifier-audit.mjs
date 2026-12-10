@@ -1,7 +1,7 @@
 // Read-only structural validator for the real Rust audit-verify-wired
 // transcript JSON. A report is NOT a trusted binary attestation, a quantum
 // extractor, or a PQ128 certificate, even if all checks pass.
-import {inventoryFromGeometry} from './cpb-rbr-composition.mjs';
+import {inventoryFromGeometry,terminalCheckIoUpperBound} from './cpb-rbr-composition.mjs';
 import {deriveWiredScheduleFromNativeReport} from './native-wired-schedule.mjs';
 const assert=(test,reason)=>{if(!test)throw new Error('NATIVE_AUDIT_'+reason);};
 const exactInt=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -266,6 +266,11 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     cleanCheckIoCalls+=calls;
 
   }
+  const checkIoBound=terminalCheckIoUpperBound({
+    inputHeights:matrixCounts.map(()=>h), publicIndex:3,
+    foldArities:f.log_arities,globalHeight:h,querySlots:bits.length,
+  });
+  assert(cleanCheckIoCalls<=checkIoBound.maxModeledCleanCheckIoCalls,'MMCS_CHECKIO_BOUND');
   assert(audit.batching?.exact_batch_denominator_polynomials_exported===false&&
     audit.whole_verifier_byte_transcript_equivalence_proved===false&&
     audit.quantum_vector_commitment_extraction_proved===false&&
@@ -283,6 +288,7 @@ export function validateNativeWiredVerifierAudit(audit,geometryReport,{
     authenticated_row_slots:inventory.authenticatedRowSlots,
     distinct_projected_rows:inventory.distinctProjectedRows,
     modeled_clean_checkio_oracle_calls:cleanCheckIoCalls,
+    max_modeled_clean_checkio_oracle_calls:checkIoBound.maxModeledCleanCheckIoCalls,
     quantum_extraction_oracle_calls:null,
     quantum_state_restoration_oracle_calls:null,
     actual_quantum_cpb_invocations:null,

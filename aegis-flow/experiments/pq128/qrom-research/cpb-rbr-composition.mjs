@@ -15,6 +15,34 @@ export function inventoryFromGeometry({inputHeights,publicIndex,foldArities,glob
  actualQuantumCpbInvocations:null,rbrKnowledgeSoundnessProved:false,pq128Demonstrated:false};
 }
 
+// One terminal clean CheckIO pass for binary Merkle batches whose
+// matrices all share a height within each commitment. Bound each level
+// uniformly over the sampled indices, regardless of how they were chosen.
+export function terminalCheckIoUpperBound({
+ inputHeights,publicIndex,foldArities,globalHeight,querySlots,capHeight=3,
+}={}){
+ if(!Number.isSafeInteger(querySlots)||querySlots<1||querySlots>4096)
+  throw new TypeError('CHECKIO_QUERY_SLOTS');
+ if(!Number.isSafeInteger(capHeight)||capHeight<0||capHeight>27)
+  throw new TypeError('CHECKIO_CAP_HEIGHT');
+ const geometry=inventoryFromGeometry({
+  inputHeights,publicIndex,foldArities,globalHeight,indices:[0],
+ });
+ const commitments=geometry.commits.map(({kind,index,logRows})=>{
+  let forwardHashes=0;
+  for(let level=Math.min(capHeight,logRows);level<=logRows;level++)
+   forwardHashes+=Math.min(querySlots,2**level);
+  return {kind,index,logRows,forwardHashes,cleanCheckIoCalls:2*forwardHashes};
+ });
+ return {
+  commitments,
+  maxModeledCleanCheckIoCalls:commitments.reduce((n,c)=>n+c.cleanCheckIoCalls,0),
+  quantumExtractionOracleCalls:null,
+  quantumStateRestorationOracleCalls:null,
+  pq128Demonstrated:false,
+ };
+}
+
 export function interactiveCompilerDiagnostic({inputHeights,publicIndex,foldArities,globalHeight,querySlots}){
  if(!Number.isInteger(querySlots)||querySlots<1||querySlots>4096)throw Error('QUERY_SLOTS');
  // Geometry-only upper envelope: one hypothetical VC per cap. This

@@ -39,6 +39,26 @@ schedule in that reference model. They do not establish its quantum
 equivalence or count adaptive extraction or restoration calls. The
 audit reports those costs as unknown.
 
+For a same-height batch with log height h, effective log cap
+height c, and q query slots, at most min(q, 2^ell) nodes are
+occupied at level ell. The leaf level is included. A single
+terminal lift therefore uses at most
+`2 * sum_{ell=c}^h min(q, 2^ell)` oracle calls in this model.
+Summing the batches gives **57,536** calls for the E8 smoke
+geometry and **179,616** for the proposed 26-bit E8 financial
+geometry, both with 320 query slots. The bound holds for any
+indices, including repeats and adaptively chosen positions.
+The tests attain both ceilings with evenly distributed indices.
+The financial count is a geometry projection while its proof
+remains pending.
+
+A QROM reduction using the lift still has to prove quantum
+equivalence and justify its invocation count M before it can
+charge M times this bound to the receipt budget. Calls used
+inside restoration must be counted once in the accounting.
+The terminal bound alone provides neither M nor a bound on
+extraction or restoration errors.
+
 ## Do not identify cap count with CPB calls
 Chiesa et al., Quantum Rewinding for IOP-Based Succinct Arguments,
 ePrint 2025/947, Lemma 5.1 and Sec. 6.2: the interactive compiler

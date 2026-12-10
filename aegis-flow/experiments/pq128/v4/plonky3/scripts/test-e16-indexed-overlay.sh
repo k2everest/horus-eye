@@ -95,3 +95,5 @@ if(!r.algebraicTermsBelowTerminal||!r.conditionalResidualComponentPass||!r.mask.
 JS
 cargo "${args[@]}" test --release --offline --features indexed-e16-overlay \
  --manifest-path "$out/lab/v4/plonky3/Cargo.toml" fast_rs_native -- --test-threads=1 --nocapture
+# Separate fresh-process timing and field-operation inventory.
+bash "$lab/scripts/benchmark-fast-rs.sh" 16 18 20

@@ -159,6 +159,7 @@ test('real-verifier JSON schema has fail-closed query/geometry validation',()=>{
   assert.equal(r.authenticated_row_slots,5760);
   assert.ok(r.distinct_projected_rows<5760);
   assert.equal(r.actual_quantum_cpb_invocations,null);
+  assert.equal(r.max_modeled_clean_checkio_oracle_calls,57536);
   assert.equal(r.quantum_extraction_oracle_calls,null);
   assert.equal(r.quantum_state_restoration_oracle_calls,null);
   assert.equal(r.modeled_clean_checkio_oracle_calls, audit().typed_replay.mmcs_cpb_inventory

@@ -112,7 +112,7 @@ pub(crate) fn pcs(public:Option<[u8;64]>,log:Option<Log>)->IndexedPcs{
 fn indexed_database_mixed_height_and_small_cap_regressions(){
     use p3_field::PrimeCharacteristicRing;
     use p3_matrix::dense::RowMajorMatrix;
-    use crate::indexed_database_extraction::{extract_row,completed_row,check_and_extract};
+    use crate::indexed_database_extraction::{extract_row,completed_row,check_and_extract,materialize_fixed_words};
     for dims in [vec![Dimensions{height:64,width:3},Dimensions{height:32,width:2},
         Dimensions{height:8,width:1}],vec![Dimensions{height:8,width:1}],vec![Dimensions{height:4,width:3}]]{
         let log:Log=Default::default();
@@ -128,6 +128,13 @@ fn indexed_database_mixed_height_and_small_cap_regressions(){
         let events=log.lock().unwrap();
         let db=Database::new(&events).unwrap();
         check_and_extract(&db,5,cap.roots(),&dims,&indices,&rows,&proof.0,&proof.1.sibling_hashes).unwrap();
+        let fixed=materialize_fixed_words(&db,5,cap.roots(),&dims,4096).unwrap();
+        assert!(materialize_fixed_words(&db,5,cap.roots(),&dims,0).is_err());
+        for (q,&j) in indices.iter().enumerate(){
+            for (m,d) in dims.iter().enumerate(){
+                assert_eq!(fixed[m][j/(max/d.height)],rows[q][m]);
+            }
+        }
         assert!(extract_row(&db,6,cap.roots(),&dims,0,0).is_err());
         let empty=Database::new(&[]).unwrap();
         assert_eq!(completed_row(&empty,5,cap.roots(),&dims,0,0).unwrap(),vec![F::ZERO;dims[0].width]);

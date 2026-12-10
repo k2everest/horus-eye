@@ -1,0 +1,196 @@
+//! Test-only V5 prefix-addressed Fiat-Shamir challenger. Not production or PQ128.
+//! Native typed-driver labels are not exposed by the challenger traits: round
+//! here means an observation epoch, not a certified BCS interaction round.
+use p3_challenger::{CanObserve, CanSample, CanSampleBits, CanSampleUniformBits,
+    FieldChallenger, GrindingChallenger, ResamplingError};
+use p3_field::{BasedVectorSpace, PrimeCharacteristicRing, PrimeField32};
+use p3_symmetric::{Hash, MerkleCap};
+use sha2::{Digest, Sha512};
+use crate::F;
+
+const DOMAIN: &[u8] = b"AEGIS_V5_P3_EXPLICIT_PREFIX_SHA512_V1\0";
+const CONTEXT: &[u8] = b"AEGIS_V5_WIRED_PREFIX_LAB_V1";
+const P: u128 = 2013265921;
+const RETRIES: u32 = 4;
+const MAX_PREFIX: usize = 16 * 1024 * 1024;
+const MAX_SAMPLES: u32 = 1 << 20;
+const MAX_DIM: usize = 16;
+const FIELD: u8 = 3;
+const BITS: u8 = 4;
+
+#[derive(Clone, Debug)]
+pub(crate) struct ExplicitPrefixChallenger {
+    transcript: Vec<u8>,
+    round: u32,
+    index: u32,
+    samples: u32,
+    after_sample: bool,
+}
+impl ExplicitPrefixChallenger {
+    pub(crate) fn new() -> Self {
+        let mut t = Self { transcript: Vec::new(), round: 0, index: 0,
+            samples: 0, after_sample: false };
+        t.frame(0, CONTEXT);
+        t
+    }
+    fn frame(&mut self, kind: u8, payload: &[u8]) {
+        assert!(payload.len() <= MAX_PREFIX &&
+            self.transcript.len() <= MAX_PREFIX - payload.len() &&
+            MAX_PREFIX - payload.len() - self.transcript.len() >= 5,
+            "explicit prefix size limit");
+        self.transcript.push(kind);
+        self.transcript.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        self.transcript.extend_from_slice(payload);
+    }
+    fn absorb(&mut self, kind: u8, bytes: &[u8]) {
+        if self.after_sample {
+            self.round = self.round.checked_add(1).expect("round overflow");
+            self.index = 0;
+            self.after_sample = false;
+        }
+        self.frame(kind, bytes);
+    }
+    fn start_sample(&self) {
+        assert!(self.samples < MAX_SAMPLES, "sample limit");
+    }
+    fn finish_sample(&mut self, kind: u8, bytes: &[u8]) {
+        self.frame(kind, bytes);
+        self.samples += 1;
+        self.index = self.index.checked_add(1).expect("sample index overflow");
+        self.after_sample = true;
+    }
+    // Domain || prefix length || prefix || epoch || sample index ||
+    // kind || dimension/bit width || coefficient index || rejection counter.
+    fn digest(&self, kind: u8, dimension: u32, coefficient: u32, retry: u32) -> [u8;64] {
+        let mut h = Sha512::new();
+        h.update(DOMAIN);
+        h.update((self.transcript.len() as u64).to_be_bytes());
+        h.update(&self.transcript);
+        h.update(self.round.to_be_bytes());
+        h.update(self.index.to_be_bytes());
+        h.update([kind]);
+        h.update(dimension.to_be_bytes());
+        h.update(coefficient.to_be_bytes());
+        h.update(retry.to_be_bytes());
+        h.finalize().into()
+    }
+    fn coefficient_with(mut next: impl FnMut(u32) -> u128) -> Option<(u32,u32)> {
+        let threshold = 0u128.wrapping_sub(P) % P;
+        for retry in 0..RETRIES {
+            let candidate = next(retry);
+            if candidate >= threshold { return Some(((candidate % P) as u32, retry)); }
+        }
+        None
+    }
+    fn cap<const N: usize>(&mut self, cap: &MerkleCap<F,[u64;N]>) {
+        let roots = cap.roots();
+        assert!(N <= MAX_PREFIX/8 && roots.len() <= (MAX_PREFIX-8)/(8*N.max(1)));
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&(N as u32).to_be_bytes());
+        payload.extend_from_slice(&(roots.len() as u32).to_be_bytes());
+        for root in roots { for word in root { payload.extend_from_slice(&word.to_be_bytes()); } }
+        self.absorb(2, &payload);
+    }
+}
+impl CanObserve<F> for ExplicitPrefixChallenger {
+    fn observe(&mut self, value: F) { self.absorb(1, &value.as_canonical_u32().to_be_bytes()); }
+}
+impl<const N: usize> CanObserve<&MerkleCap<F,[u64;N]>> for ExplicitPrefixChallenger {
+    fn observe(&mut self, cap: &MerkleCap<F,[u64;N]>) { self.cap(cap); }
+}
+impl<const N: usize> CanObserve<MerkleCap<F,[u64;N]>> for ExplicitPrefixChallenger {
+    fn observe(&mut self, cap: MerkleCap<F,[u64;N]>) { self.cap(&cap); }
+}
+impl<const N: usize> CanObserve<Hash<F,u64,N>> for ExplicitPrefixChallenger {
+    fn observe(&mut self, hash: Hash<F,u64,N>) {
+        assert!(N <= (MAX_PREFIX-4)/8);
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&(N as u32).to_be_bytes());
+        for word in hash { payload.extend_from_slice(&word.to_be_bytes()); }
+        self.absorb(5, &payload);
+    }
+}
+impl<EF: BasedVectorSpace<F>> CanSample<EF> for ExplicitPrefixChallenger {
+    fn sample(&mut self) -> EF {
+        self.start_sample();
+        let dim = EF::DIMENSION;
+        assert!((1..=MAX_DIM).contains(&dim), "unsupported extension dimension");
+        let mut values = Vec::with_capacity(dim);
+        let mut payload = (dim as u32).to_be_bytes().to_vec();
+        for i in 0..dim {
+            let (value,retry) = Self::coefficient_with(|r| {
+                let digest = self.digest(FIELD, dim as u32, i as u32, r);
+                u128::from_be_bytes(digest[..16].try_into().unwrap())
+            }).expect("explicit prefix rejection exhausted");
+            payload.extend_from_slice(&value.to_be_bytes());
+            payload.extend_from_slice(&retry.to_be_bytes());
+            values.push(F::from_u32(value));
+        }
+        self.finish_sample(FIELD, &payload);
+        EF::from_basis_coefficients_fn(|i| values[i])
+    }
+}
+impl CanSampleBits<usize> for ExplicitPrefixChallenger {
+    fn sample_bits(&mut self, bits: usize) -> usize {
+        self.start_sample();
+        assert!(bits <= 30, "bit width outside BabyBear lab profile");
+        let digest = self.digest(BITS, bits as u32, 0, 0);
+        let value = u32::from_be_bytes(digest[..4].try_into().unwrap()) & ((1u32 << bits)-1);
+        let mut payload = (bits as u32).to_be_bytes().to_vec();
+        payload.extend_from_slice(&value.to_be_bytes());
+        self.finish_sample(BITS, &payload);
+        value as usize
+    }
+}
+impl CanSampleUniformBits<F> for ExplicitPrefixChallenger {
+    fn sample_uniform_bits<const RESAMPLE: bool>(&mut self, bits: usize) -> Result<usize,ResamplingError> {
+        Ok(self.sample_bits(bits))
+    }
+}
+impl FieldChallenger<F> for ExplicitPrefixChallenger {}
+impl GrindingChallenger for ExplicitPrefixChallenger {
+    type Witness = F;
+    fn grind(&mut self, bits: usize) -> F {
+        assert_eq!(bits,0,"only zero PoW supported");
+        F::ZERO
+    }
+    fn check_witness(&mut self, bits: usize, witness: F) -> bool {
+        bits == 0 && witness == F::ZERO
+    }
+}
+
+#[test]
+fn explicit_prefix_sha512_known_vector_and_replay() {
+    use crate::E;
+    let mut c = ExplicitPrefixChallenger::new();
+    c.observe(F::from_u32(7));
+    assert_eq!(hex::encode(c.digest(FIELD,1,0,0)),
+      "b03a6bded5cecb407c78c0916a82796a4c66d3ba6d922b7e820d30023eaa8bb827e1609cefb9ba0db7d6d484510c0bb4c727fc13e64eb4211953874c89ba96a7");
+    let mut v = c.clone();
+    let a:F = c.sample();
+    assert_eq!(a.as_canonical_u32(),496086959);
+    let b:F = v.sample(); assert_eq!(a,b);
+    let a:E = c.sample(); let b:E = v.sample(); assert_eq!(a,b);
+    assert_eq!(c.sample_bits(20),v.sample_bits(20));
+    c.observe(F::from_u32(8)); v.observe(F::from_u32(8));
+    assert_eq!(c.round,1); assert_eq!(c.index,0);
+    assert_eq!(c.digest(FIELD,1,0,0),v.digest(FIELD,1,0,0));
+    v.observe(F::from_u32(9));
+    assert_ne!(c.digest(FIELD,1,0,0),v.digest(FIELD,1,0,0));
+    assert_ne!(c.digest(FIELD,1,0,0),c.digest(FIELD,1,0,1));
+    assert_ne!(c.digest(FIELD,1,0,0),c.digest(BITS,1,0,0));
+    assert_ne!(c.digest(FIELD,1,0,0),c.digest(FIELD,8,0,0));
+}
+#[test]
+fn explicit_prefix_rejection_is_bounded_and_zero_pow_is_canonical() {
+    assert_eq!(0u128.wrapping_sub(P)%P,663890614);
+    assert_eq!(ExplicitPrefixChallenger::coefficient_with(|_|0),None);
+    assert_eq!(ExplicitPrefixChallenger::coefficient_with(|r|if r==3 {P} else {0}),Some((0,3)));
+    let mut c=ExplicitPrefixChallenger::new();
+    let before=c.transcript.clone();
+    assert_eq!(c.grind(0),F::ZERO);
+    assert!(!c.check_witness(0,F::ONE));
+    assert!(c.check_witness(0,F::ZERO));
+    assert!(!c.check_witness(1,F::ZERO));
+    assert_eq!(before,c.transcript);
+}

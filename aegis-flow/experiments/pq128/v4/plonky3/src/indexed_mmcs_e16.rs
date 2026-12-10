@@ -148,3 +148,31 @@ fn fast_rs_native_sparse_indexed_actual_mmcs(){
         assert_eq!(support,[0,1].map(|c|expected.iter().filter(|row|row[c]!=crate::F::ZERO).count()));
     }
 }
+
+#[test]
+fn fast_rs_native_authenticated_erasures_actual_mmcs(){
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+    use crate::fast_rs_native::{eval_word,recover_main_erasures};
+    let n=4;let top=16*n;let d=2*n+1;let t=2;
+    let p=vec![1,2,3];let q=vec![2,0,5];
+    let a=eval_word(&p,top).unwrap();let b=eval_word(&q,top).unwrap();
+    let indices:Vec<_>=(0..d+2*t).map(|j|(17*j+3)%top).collect();
+    let mut values=vec![F::ZERO;top*18];
+    for i in 0..top{values[i*18]=F::from_u32(a[i]);values[i*18+1]=F::from_u32(b[i]);}
+    for &i in &indices[..t]{values[i*18]+=F::ONE;values[i*18+1]+=F::ONE;}
+    let prover=IndexedMmcs::make(Some(0),None,None);
+    let (cap,data)=prover.commit(vec![RowMajorMatrix::new(values,18)]);
+    let (rows,proof)=prover.open_multi_batch(&indices,&data);
+    let verifier=IndexedMmcs::make(Some(0),None,None); // NO historical hash log
+    let dims=[Dimensions{height:top,width:18}];
+    verifier.verify_multi_batch(&cap,&dims,&indices,&rows,&proof).unwrap();
+    let authenticated:Vec<_>=indices.iter().zip(&rows).map(|(&i,r)|
+        (i,[r[0][0].as_canonical_u32(),r[0][1].as_canonical_u32()])).collect();
+    let c=recover_main_erasures(n,t,top,&authenticated).unwrap().unwrap();
+    assert_eq!(c.known_errors,t);
+    let root=crate::fast_rs_native::recover_main(n,top,|i|Ok([a[i],b[i]])).unwrap().unwrap();
+    assert_eq!(c.columns,root.columns);
+    let mut forged=rows.clone();forged[0][0][0]+=F::ONE;
+    assert!(verifier.verify_multi_batch(&cap,&dims,&indices,&forged,&proof).is_err());
+}

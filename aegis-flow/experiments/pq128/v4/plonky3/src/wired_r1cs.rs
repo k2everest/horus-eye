@@ -1006,6 +1006,46 @@ mod tests{
         assert!(catch_unwind(AssertUnwindSafe(legacy)).map_or(true,|result|result.is_err()),
             "legacy verifier must reject V5 transcript proof");
     }
+    #[cfg(feature="indexed-mmcs-overlay")]
+    #[test]
+    fn indexed_full_history_native_wired_proof(){
+        use crate::{E,indexed_mmcs_overlay::{self as indexed,IndexedPcs,Log},
+            explicit_prefix_challenger::ExplicitPrefixChallenger,semantic_round_binding::SemanticPlan};
+        type V5=p3_uni_stark::StarkConfig<IndexedPcs,E,ExplicitPrefixChallenger>;
+        let air=circuit();let trace=air.trace(&[0,1,1,1,1,1]).unwrap();
+        let folds=air.rows().ilog2()+1;
+        let plan=SemanticPlan::new(folds,folds+crate::LOG_BLOWUP as u32,crate::QUERIES as u32);
+        let mk=|public,log|V5::new(indexed::pcs(public,log),ExplicitPrefixChallenger::with_full_history_plan(plan,None));
+        let mut id=[0u8;64];
+        for (i,w) in air.program.public_digest_words.iter().enumerate(){id[2*i..2*i+2].copy_from_slice(&w.to_be_bytes());}
+        let cfg=mk(None,None);
+        let inst=[StarkInstance::<V5,_>{air:&air,trace:&trace,public_values:air.public_values()}];
+        let prep=mk(Some(id),None);
+        let data=ProverData::from_instances(&prep,&inst).unwrap();
+        let proof=prove_batch(&cfg,&inst,&data).unwrap();
+        let independent=ProverData::<V5>::from_airs_and_degrees(
+            &mk(Some(id),None),&[air.clone()],&[air.rows().ilog2() as usize+cfg.is_zk()]).unwrap();
+        let log:Log=Default::default();
+        let verifier=mk(None,Some(log.clone()));
+        verify_batch(&verifier,&[air.clone()],&proof,&[air.public_values()],&independent.common).unwrap();
+        let records=log.lock().unwrap();
+        let slots:std::collections::BTreeSet<_>=records.iter().map(|e|e.0).collect();
+        assert_eq!(slots,(0..5+folds).collect());
+        assert!(records.iter().all(|(_,node,w,_)| !*node||w.len()==16));
+        // All actual verifier events use unique indexed keys. A collision is
+        // a test failure, not assumed impossible in the QROM proof.
+        let mut reverse=std::collections::BTreeMap::new();
+        for (slot,node,words,digest) in records.iter(){
+            let key=(*slot,*node,words.clone());
+            if let Some(old)=reverse.insert(*digest,key.clone()){assert_eq!(old,key);}
+        }
+        // Cross-slot swap of two proof commitments must reject.
+        drop(records);
+        let mut proof=proof;
+        std::mem::swap(&mut proof.commitments.main,&mut proof.commitments.quotient_chunks);
+        assert!(catch_unwind(AssertUnwindSafe(||verify_batch(&verifier,&[air.clone()],&proof,
+            &[air.public_values()],&independent.common))).map_or(true,|r|r.is_err()));
+    }
     #[test]
     fn real_plonky3_logup_proves_cross_row_wiring(){
         let air=circuit();

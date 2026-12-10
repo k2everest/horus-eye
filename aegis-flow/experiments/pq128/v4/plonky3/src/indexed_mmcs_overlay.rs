@@ -1,0 +1,144 @@
+//! Compiles only in the isolated indexed overlay feature. No legacy route.
+use crate::{F,E,SALT_ELEMS,LOG_BLOWUP,QUERIES,RANDOM_CODEWORDS,pcs_rng};
+use p3_commit::{Mmcs as MmcsTrait,BatchOpening,BatchOpeningRef,ExtensionMmcs};
+use p3_matrix::{Matrix,Dimensions};
+use p3_merkle_tree::MerkleTreeHidingMmcs;
+use p3_symmetric::{CryptographicHasher,SerializingHasher,CompressionFunctionFromHasher};
+use p3_dft::Radix2Bowers;
+use p3_fri::{FriParameters,HidingFriPcs};
+use rand::rngs::StdRng;
+use sha2::{Digest,Sha512};
+use std::sync::{Arc,Mutex};
+type D=[u64;8];
+pub(crate) type Log=Arc<Mutex<Vec<(u32,bool,Vec<u64>,D)>>>;
+use crate::indexed_database_extraction::{self as extraction,Database};
+#[derive(Clone,Debug)]
+pub(crate) struct IndexedHash {slot:u32,node:bool,log:Option<Log>}
+impl CryptographicHasher<u64,D> for IndexedHash{
+    fn hash_iter<I:IntoIterator<Item=u64>>(&self,input:I)->D{
+        let mut h=Sha512::new();
+        h.update(b"AEGIS_V5_INDEXED_MMCS_SHA512_V1\0");
+        h.update(self.slot.to_be_bytes());h.update([u8::from(self.node)]);
+        let mut words=Vec::new();
+        for w in input{h.update(w.to_le_bytes());if self.log.is_some(){words.push(w);}}
+        let d:[u8;64]=h.finalize().into();
+        let digest=std::array::from_fn(|i|u64::from_le_bytes(d[8*i..8*i+8].try_into().unwrap()));
+        if let Some(log)=&self.log{log.lock().unwrap().push((self.slot,self.node,words,digest));}
+        digest
+    }
+    fn hash_iter_slices<'a,I:IntoIterator<Item=&'a [u64]>>(&self,input:I)->D{
+        self.hash_iter(input.into_iter().flat_map(|s|s.iter().copied()))
+    }
+}
+type Native=MerkleTreeHidingMmcs<F,u64,SerializingHasher<IndexedHash>,
+    CompressionFunctionFromHasher<IndexedHash,2,8>,StdRng,2,8,SALT_ELEMS>;
+#[derive(Clone)]
+pub(crate) struct IndexedMmcs { inner:Native, slot:Option<u32>, public:Option<[u8;64]>,log:Option<Log> }
+impl std::fmt::Debug for IndexedMmcs{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        f.debug_struct("IndexedMmcs").field("slot",&self.slot).finish()
+    }
+}
+impl IndexedMmcs{
+    fn make(slot:Option<u32>,public:Option<[u8;64]>,log:Option<Log>)->Self{
+        assert!(slot.is_none_or(|s|s<29));
+        let id=slot.unwrap_or(u32::MAX);
+        let seed=if id==1 {public.as_ref()}else{None};
+        let leaf=IndexedHash{slot:id,node:false,log:log.clone()};
+        let node=IndexedHash{slot:id,node:true,log:log.clone()};
+        let inner=Native::new(SerializingHasher::new(leaf),CompressionFunctionFromHasher::new(node),3,
+            pcs_rng(seed,b"V5_INDEXED_PUBLIC_MMCS"));
+        Self{inner,slot,public,log}
+    }
+    fn scoped(&self)->&Native{assert!(self.slot.is_some(),"unscoped indexed MMCS operation");&self.inner}
+}
+impl MmcsTrait<F> for IndexedMmcs{
+    type ProverData<M>=<Native as MmcsTrait<F>>::ProverData<M>;
+    type Commitment=<Native as MmcsTrait<F>>::Commitment;
+    type Proof=<Native as MmcsTrait<F>>::Proof;
+    type MultiProof=<Native as MmcsTrait<F>>::MultiProof;
+    type Error=<Native as MmcsTrait<F>>::Error;
+    fn with_slot<R>(&self,slot:u32,f:impl FnOnce(&Self)->R)->R{
+        f(&Self::make(Some(slot),self.public,self.log.clone()))
+    }
+    fn with_input_slot<R>(&self,ordinal:usize,count:usize,f:impl FnOnce(&Self)->R)->R{
+        assert_eq!(count,5,"unsupported indexed batch shape");
+        self.with_slot([4,0,3,1,2][ordinal],f)
+    }
+    fn commit<M:Matrix<F>>(&self,inputs:Vec<M>)->(Self::Commitment,Self::ProverData<M>){
+        assert!(self.slot!=Some(1)||self.public.is_some(),"public preprocessing requires pinned seed");
+        assert!(self.public.is_none()||self.slot==Some(1),"deterministic seed not for private data");
+        self.scoped().commit(inputs)
+    }
+    fn get_matrices<'a,M:Matrix<F>>(&self,data:&'a Self::ProverData<M>)->Vec<&'a M>{
+        self.inner.get_matrices(data)
+    }
+    fn open_batch<M:Matrix<F>>(&self,index:usize,data:&Self::ProverData<M>)->BatchOpening<F,Self>{
+        let (rows,pf)=self.scoped().open_batch(index,data).unpack();BatchOpening::new(rows,pf)
+    }
+    fn verify_batch(&self,commit:&Self::Commitment,dims:&[Dimensions],index:usize,opening:BatchOpeningRef<'_,F,Self>)->Result<(),Self::Error>{
+        self.scoped().verify_batch(commit,dims,index,BatchOpeningRef::new(opening.opened_values,opening.opening_proof))
+    }
+    fn open_multi_batch<M:Matrix<F>>(&self,indices:&[usize],data:&Self::ProverData<M>)->(Vec<Vec<Vec<F>>>,Self::MultiProof){
+        self.scoped().open_multi_batch(indices,data)
+    }
+    fn verify_multi_batch<R:AsRef<[F]>+PartialEq>(&self,commit:&Self::Commitment,dims:&[Dimensions],indices:&[usize],rows:&[Vec<R>],proof:&Self::MultiProof)->Result<(),Self::Error>{
+        let start=self.log.as_ref().map(|l|l.lock().unwrap().len());
+        self.scoped().verify_multi_batch(commit,dims,indices,rows,proof)?;
+        if let (Some(log),Some(start))=(&self.log,start){
+            let events=log.lock().unwrap();
+            let db=Database::new(&events[start..]).expect("native function/collision condition");
+            let slot=self.slot.expect("indexed slot");
+            let cap=commit.roots();
+            let values:Vec<Vec<Vec<F>>>=rows.iter().map(|batch|
+                batch.iter().map(|row|row.as_ref().to_vec()).collect()).collect();
+            extraction::check_and_extract(&db,slot,cap,dims,indices,&values,&proof.0,
+                &proof.1.sibling_hashes).expect("independent indexed CheckIO/extraction mismatch");
+        }
+        Ok(())
+    }
+}
+pub(crate) type IndexedPcs=HidingFriPcs<F,Radix2Bowers,IndexedMmcs,ExtensionMmcs<F,E,IndexedMmcs>,StdRng>;
+pub(crate) fn pcs(public:Option<[u8;64]>,log:Option<Log>)->IndexedPcs{
+    let mmcs=IndexedMmcs::make(None,public,log);
+    let fri=FriParameters{log_blowup:LOG_BLOWUP,log_final_poly_len:0,max_log_arity:1,num_queries:QUERIES,
+        batch_proof_of_work_bits:0,commit_proof_of_work_bits:0,query_proof_of_work_bits:0,
+        mmcs:ExtensionMmcs::new(mmcs.clone())};
+    IndexedPcs::new(Radix2Bowers::default(),mmcs,fri,RANDOM_CODEWORDS,
+        pcs_rng(public.as_ref(),b"V5_INDEXED_PUBLIC_PCS"))
+}
+
+#[test]
+fn indexed_database_mixed_height_and_small_cap_regressions(){
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+    use crate::indexed_database_extraction::{extract_row,completed_row,check_and_extract};
+    for dims in [vec![Dimensions{height:64,width:3},Dimensions{height:32,width:2},
+        Dimensions{height:8,width:1}],vec![Dimensions{height:8,width:1}],vec![Dimensions{height:4,width:3}]]{
+        let log:Log=Default::default();
+        let prover=IndexedMmcs::make(Some(5),None,None);
+        let mats=dims.iter().enumerate().map(|(i,d)|RowMajorMatrix::new(
+            (0..d.width*d.height).map(|j|F::from_u32((1+i*1000+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
+        let (cap,data)=prover.commit(mats);
+        let max=dims.iter().map(|d|d.height).max().unwrap();
+        let indices=[max-1,0,max/2,max-1];
+        let (rows,proof)=prover.open_multi_batch(&indices,&data);
+        let verifier=IndexedMmcs::make(Some(5),None,Some(log.clone()));
+        verifier.verify_multi_batch(&cap,&dims,&indices,&rows,&proof).unwrap();
+        let events=log.lock().unwrap();
+        let db=Database::new(&events).unwrap();
+        check_and_extract(&db,5,cap.roots(),&dims,&indices,&rows,&proof.0,&proof.1.sibling_hashes).unwrap();
+        assert!(extract_row(&db,6,cap.roots(),&dims,0,0).is_err());
+        let empty=Database::new(&[]).unwrap();
+        assert_eq!(completed_row(&empty,5,cap.roots(),&dims,0,0).unwrap(),vec![F::ZERO;dims[0].width]);
+        let mut forged=rows.clone();forged[0][0][0]+=F::ONE;
+        assert!(check_and_extract(&db,5,cap.roots(),&dims,&indices,&forged,&proof.0,&proof.1.sibling_hashes).is_err());
+        let mut salts=proof.0.clone();salts[0][0][0]+=F::ONE;
+        assert!(check_and_extract(&db,5,cap.roots(),&dims,&indices,&rows,&salts,&proof.1.sibling_hashes).is_err());
+        // Force a distinct-input collision and contradictory repeated input.
+        let mut bad=events.clone();let mut e=bad[0].clone();e.0=6;bad.push(e);
+        assert!(Database::new(&bad).is_err());
+        let mut bad=events.clone();let mut e=bad[0].clone();e.3[0]^=1;bad.push(e);
+        assert!(Database::new(&bad).is_err());
+    }
+}

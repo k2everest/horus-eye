@@ -15,6 +15,10 @@ mod semantic_round_binding;
 mod semantic_prefix_replay;
 #[cfg(test)]
 mod indexed_mmcs_lab;
+#[cfg(all(test,feature="indexed-mmcs-overlay"))]
+mod indexed_mmcs_overlay;
+#[cfg(all(test,feature="indexed-mmcs-overlay"))]
+mod indexed_database_extraction;
 #[cfg(test)]
 mod rrbr_ali_polynomial;
 #[cfg(test)]

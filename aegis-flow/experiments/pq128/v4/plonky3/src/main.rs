@@ -19,6 +19,12 @@ mod indexed_mmcs_lab;
 mod indexed_mmcs_overlay;
 #[cfg(all(test,feature="indexed-mmcs-overlay"))]
 mod indexed_database_extraction;
+#[cfg(all(test,feature="indexed-e16-overlay"))]
+mod indexed_mmcs_e16;
+#[cfg(all(test,feature="indexed-e16-overlay"))]
+mod semantic_prefix_replay_e16;
+#[cfg(all(test,feature="indexed-e16-overlay"))]
+mod native_e16_indexed_full_history;
 #[cfg(test)]
 mod rrbr_ali_polynomial;
 #[cfg(test)]

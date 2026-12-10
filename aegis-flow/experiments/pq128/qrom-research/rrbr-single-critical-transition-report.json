@@ -1,0 +1,13 @@
+{
+  "schema": "AEGIS_SINGLE_CRITICAL_TRANSITION_V1",
+  "checksExecuted": 76,
+  "partialCompressionCircuitTestPending": true,
+  "Q64": {
+    "maxMain": "5636427198388797",
+    "maxMainBits": 52.32370238443285,
+    "allMainGateBits": 150.35920048513364,
+    "conditionalResidualBits": 142.93350488551732
+  },
+  "knowledgeTheoremProved": false,
+  "pq128": false
+}

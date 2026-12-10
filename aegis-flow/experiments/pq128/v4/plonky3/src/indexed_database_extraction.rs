@@ -176,3 +176,29 @@ pub(crate) fn materialize_fixed_words(db:&Database,s:u32,cap:&[D],dims:&[Dimensi
         (0..d.height).map(|j|completed_row(db,s,cap,dims,m,j)).collect()
     }).collect()
 }
+
+/// Sparse completion of a single E16 main matrix. Missing or ill-typed
+/// subtrees default to zero. Position multiplicity matters even if digests repeat.
+pub(crate) fn visit_sparse_main(db:&Database,cap:&[D],dims:&[Dimensions],max_visits:usize,
+    mut emit:impl FnMut(usize,[F;2])->Result<(),&'static str>)
+ ->Result<(usize,[usize;2]),&'static str>{
+    let (n,depth)=geometry(cap,dims)?;
+    if dims.len()!=1||dims[0].width!=18{return Err("E16 sparse main geometry");}
+    let mut stack:Vec<_>=cap.iter().enumerate().rev().map(|(i,&d)|(d,i*(n/cap.len()),depth)).collect();
+    let mut visits=0usize;let mut support=[0usize;2];
+    while let Some((digest,first,level))=stack.pop(){
+        visits=visits.checked_add(1).ok_or("visit overflow")?;
+        if visits>max_visits{return Err("sparse visit capacity");}
+        if level!=0{
+            if let Ok((left,right))=db.children(0,digest){
+                stack.push((right,first+(1usize<<(level-1)),level-1));
+                stack.push((left,first,level-1));
+            }
+        }else if let Ok(rows)=decode_group(db,0,digest,dims,n){
+            let (_,row,_)=&rows[0];let values=[row[0],row[1]];
+            for j in 0..2{support[j]+=usize::from(values[j]!=F::ZERO);}
+            if values!=[F::ZERO;2]{emit(first,values)?;}
+        }
+    }
+    Ok((visits,support))
+}

@@ -10,6 +10,7 @@ publish = false
 # BabyBear16 compatibility laboratories retain their original build.
 [features]
 parallel-sha512-research = ["p3-maybe-rayon/parallel"]
+indexed-mmcs-overlay = [] # requires isolated patched crates
 
 [dependencies]
 p3-air = "=0.8.0"

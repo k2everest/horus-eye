@@ -1,0 +1,96 @@
+//! Compiles only in the isolated indexed overlay feature. No legacy route.
+use crate::{F,E,SALT_ELEMS,LOG_BLOWUP,QUERIES,RANDOM_CODEWORDS,pcs_rng};
+use p3_commit::{Mmcs as MmcsTrait,BatchOpening,BatchOpeningRef,ExtensionMmcs};
+use p3_matrix::{Matrix,Dimensions};
+use p3_merkle_tree::MerkleTreeHidingMmcs;
+use p3_symmetric::{CryptographicHasher,SerializingHasher,CompressionFunctionFromHasher};
+use p3_dft::Radix2Bowers;
+use p3_fri::{FriParameters,HidingFriPcs};
+use rand::rngs::StdRng;
+use sha2::{Digest,Sha512};
+use std::sync::{Arc,Mutex};
+type D=[u64;8];
+pub(crate) type Log=Arc<Mutex<Vec<(u32,bool,Vec<u64>,D)>>>;
+#[derive(Clone,Debug)]
+struct IndexedHash {slot:u32,node:bool,log:Option<Log>}
+impl CryptographicHasher<u64,D> for IndexedHash{
+    fn hash_iter<I:IntoIterator<Item=u64>>(&self,input:I)->D{
+        let mut h=Sha512::new();
+        h.update(b"AEGIS_V5_INDEXED_MMCS_SHA512_V1\0");
+        h.update(self.slot.to_be_bytes());h.update([u8::from(self.node)]);
+        let mut words=Vec::new();
+        for w in input{h.update(w.to_le_bytes());if self.log.is_some(){words.push(w);}}
+        let d:[u8;64]=h.finalize().into();
+        let digest=std::array::from_fn(|i|u64::from_le_bytes(d[8*i..8*i+8].try_into().unwrap()));
+        if let Some(log)=&self.log{log.lock().unwrap().push((self.slot,self.node,words,digest));}
+        digest
+    }
+    fn hash_iter_slices<'a,I:IntoIterator<Item=&'a [u64]>>(&self,input:I)->D{
+        self.hash_iter(input.into_iter().flat_map(|s|s.iter().copied()))
+    }
+}
+type Native=MerkleTreeHidingMmcs<F,u64,SerializingHasher<IndexedHash>,
+    CompressionFunctionFromHasher<IndexedHash,2,8>,StdRng,2,8,SALT_ELEMS>;
+#[derive(Clone)]
+pub(crate) struct IndexedMmcs { inner:Native, slot:Option<u32>, public:Option<[u8;64]>,log:Option<Log> }
+impl std::fmt::Debug for IndexedMmcs{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        f.debug_struct("IndexedMmcs").field("slot",&self.slot).finish()
+    }
+}
+impl IndexedMmcs{
+    fn make(slot:Option<u32>,public:Option<[u8;64]>,log:Option<Log>)->Self{
+        assert!(slot.is_none_or(|s|s<29));
+        let id=slot.unwrap_or(u32::MAX);
+        let seed=if id==1 {public.as_ref()}else{None};
+        let leaf=IndexedHash{slot:id,node:false,log:log.clone()};
+        let node=IndexedHash{slot:id,node:true,log:log.clone()};
+        let inner=Native::new(SerializingHasher::new(leaf),CompressionFunctionFromHasher::new(node),3,
+            pcs_rng(seed,b"V5_INDEXED_PUBLIC_MMCS"));
+        Self{inner,slot,public,log}
+    }
+    fn scoped(&self)->&Native{assert!(self.slot.is_some(),"unscoped indexed MMCS operation");&self.inner}
+}
+impl MmcsTrait<F> for IndexedMmcs{
+    type ProverData<M>=<Native as MmcsTrait<F>>::ProverData<M>;
+    type Commitment=<Native as MmcsTrait<F>>::Commitment;
+    type Proof=<Native as MmcsTrait<F>>::Proof;
+    type MultiProof=<Native as MmcsTrait<F>>::MultiProof;
+    type Error=<Native as MmcsTrait<F>>::Error;
+    fn with_slot<R>(&self,slot:u32,f:impl FnOnce(&Self)->R)->R{
+        f(&Self::make(Some(slot),self.public,self.log.clone()))
+    }
+    fn with_input_slot<R>(&self,ordinal:usize,count:usize,f:impl FnOnce(&Self)->R)->R{
+        assert_eq!(count,5,"unsupported indexed batch shape");
+        self.with_slot([4,0,3,1,2][ordinal],f)
+    }
+    fn commit<M:Matrix<F>>(&self,inputs:Vec<M>)->(Self::Commitment,Self::ProverData<M>){
+        assert!(self.slot!=Some(1)||self.public.is_some(),"public preprocessing requires pinned seed");
+        assert!(self.public.is_none()||self.slot==Some(1),"deterministic seed not for private data");
+        self.scoped().commit(inputs)
+    }
+    fn get_matrices<'a,M:Matrix<F>>(&self,data:&'a Self::ProverData<M>)->Vec<&'a M>{
+        self.inner.get_matrices(data)
+    }
+    fn open_batch<M:Matrix<F>>(&self,index:usize,data:&Self::ProverData<M>)->BatchOpening<F,Self>{
+        let (rows,pf)=self.scoped().open_batch(index,data).unpack();BatchOpening::new(rows,pf)
+    }
+    fn verify_batch(&self,commit:&Self::Commitment,dims:&[Dimensions],index:usize,opening:BatchOpeningRef<'_,F,Self>)->Result<(),Self::Error>{
+        self.scoped().verify_batch(commit,dims,index,BatchOpeningRef::new(opening.opened_values,opening.opening_proof))
+    }
+    fn open_multi_batch<M:Matrix<F>>(&self,indices:&[usize],data:&Self::ProverData<M>)->(Vec<Vec<Vec<F>>>,Self::MultiProof){
+        self.scoped().open_multi_batch(indices,data)
+    }
+    fn verify_multi_batch<R:AsRef<[F]>+PartialEq>(&self,commit:&Self::Commitment,dims:&[Dimensions],indices:&[usize],rows:&[Vec<R>],proof:&Self::MultiProof)->Result<(),Self::Error>{
+        self.scoped().verify_multi_batch(commit,dims,indices,rows,proof)
+    }
+}
+pub(crate) type IndexedPcs=HidingFriPcs<F,Radix2Bowers,IndexedMmcs,ExtensionMmcs<F,E,IndexedMmcs>,StdRng>;
+pub(crate) fn pcs(public:Option<[u8;64]>,log:Option<Log>)->IndexedPcs{
+    let mmcs=IndexedMmcs::make(None,public,log);
+    let fri=FriParameters{log_blowup:LOG_BLOWUP,log_final_poly_len:0,max_log_arity:1,num_queries:QUERIES,
+        batch_proof_of_work_bits:0,commit_proof_of_work_bits:0,query_proof_of_work_bits:0,
+        mmcs:ExtensionMmcs::new(mmcs.clone())};
+    IndexedPcs::new(Radix2Bowers::default(),mmcs,fri,RANDOM_CODEWORDS,
+        pcs_rng(public.as_ref(),b"V5_INDEXED_PUBLIC_PCS"))
+}

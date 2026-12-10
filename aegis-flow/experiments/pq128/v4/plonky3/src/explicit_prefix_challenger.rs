@@ -63,10 +63,13 @@ impl ExplicitPrefixChallenger {
         let mut c=Self::new();
         c.plan=Some(plan);
         c.log=log;
-        let mut payload=b"V5_SEMANTIC_COORDINATE_PLAN_V1".to_vec();
+        let mut payload=if plan.extension==16{
+            b"V5_E16_SEMANTIC_COORDINATE_PLAN_V1".to_vec()
+        }else{b"V5_SEMANTIC_COORDINATE_PLAN_V1".to_vec()};
         for v in [plan.folds,plan.query_bits,plan.queries]{
             payload.extend_from_slice(&v.to_be_bytes());
         }
+        if plan.extension==16{payload.extend_from_slice(&plan.extension.to_be_bytes());}
         c.frame(6,&payload);
         c
     }
@@ -94,7 +97,9 @@ impl ExplicitPrefixChallenger {
         assert_eq!(first.round,self.history_rounds);
         assert_eq!(first.cap_count,self.caps);
         let mut prefix_hash=Sha512::new();
-        prefix_hash.update(b"AEGIS_V5_P3_FULL_RAW_HISTORY_SHA512_V1\0");
+        prefix_hash.update(if plan.extension==16{
+            b"AEGIS_V5_P3_E16_FULL_RAW_HISTORY_SHA512_V1\0".as_slice()
+        }else{b"AEGIS_V5_P3_FULL_RAW_HISTORY_SHA512_V1\0".as_slice()});
         prefix_hash.update((self.vector_prefix.len() as u64).to_be_bytes());
         prefix_hash.update(&self.vector_prefix);
         let mut blocks=Vec::new();
@@ -417,3 +422,58 @@ fn full_raw_history_binds_unused_retry_and_preserves_round_anchor(){
     a.start_sample();b.start_sample();
     assert_ne!(a.digest(FIELD,1,0,0),b.digest(FIELD,1,0,0));
 }
+
+// Separate native field-type adapter. Existing E8 constructors and byte
+// format stay intact. The strict typed codec samples one base coefficient at a time.
+#[cfg(feature="indexed-e16-overlay")]
+mod e16_adapter{
+    use super::*;
+    use crate::p3_babybear16_spike::SpikeBase as B;
+    #[derive(Clone,Debug)]
+    pub(crate) struct E16Challenger(ExplicitPrefixChallenger);
+    impl E16Challenger{
+        pub(crate) fn new(plan:SemanticPlan,log:Option<BindingLog>)->Self{
+            assert_eq!(plan.extension,16);
+            Self(ExplicitPrefixChallenger::with_full_history_plan(plan,log))
+        }
+        pub(crate) fn assert_complete(&self){self.0.assert_complete();}
+    }
+    impl CanObserve<B> for E16Challenger{
+        fn observe(&mut self,x:B){self.0.observe(F::from_u32(x.as_canonical_u32()));}
+    }
+    impl<const N:usize> CanObserve<MerkleCap<B,[u64;N]>> for E16Challenger{
+        fn observe(&mut self,cap:MerkleCap<B,[u64;N]>){self.0.cap(&MerkleCap::new(cap.into_roots()));}
+    }
+    impl<const N:usize> CanObserve<&MerkleCap<B,[u64;N]>> for E16Challenger{
+        fn observe(&mut self,cap:&MerkleCap<B,[u64;N]>){self.0.cap(&MerkleCap::new(cap.roots().to_vec()));}
+    }
+    impl<const N:usize> CanObserve<Hash<B,u64,N>> for E16Challenger{
+        fn observe(&mut self,hash:Hash<B,u64,N>){
+            let w:[u64;N]=hash.into();self.0.observe(Hash::<F,u64,N>::from(w));
+        }
+    }
+    impl<EF:BasedVectorSpace<B>> CanSample<EF> for E16Challenger{
+        fn sample(&mut self)->EF{
+            // Do not collapse multiple scalar coordinates into one cache access.
+            EF::from_basis_coefficients_fn(|_|{
+                let v:F=self.0.sample();B::from_u32(v.as_canonical_u32())
+            })
+        }
+    }
+    impl CanSampleBits<usize> for E16Challenger{
+        fn sample_bits(&mut self,bits:usize)->usize{self.0.sample_bits(bits)}
+    }
+    impl CanSampleUniformBits<B> for E16Challenger{
+        fn sample_uniform_bits<const RESAMPLE:bool>(&mut self,bits:usize)->Result<usize,ResamplingError>{
+            Ok(self.sample_bits(bits))
+        }
+    }
+    impl FieldChallenger<B> for E16Challenger{}
+    impl GrindingChallenger for E16Challenger{
+        type Witness=B;
+        fn grind(&mut self,bits:usize)->B{assert_eq!(bits,0);B::ZERO}
+        fn check_witness(&mut self,bits:usize,w:B)->bool{bits==0&&w==B::ZERO}
+    }
+}
+#[cfg(feature="indexed-e16-overlay")]
+pub(crate) use e16_adapter::E16Challenger;

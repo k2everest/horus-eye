@@ -231,3 +231,77 @@ mod tests{
         assert!(decode(&[P as u32;32],5,3,32).is_err());
     }
 }
+
+// Authenticated erasure recovery. The caller must authenticate the rows
+// against ONE fixed commitment and bind the same trusted domain/geometry.
+// Missing positions are erasures, not zero-completed errors.
+fn locator(points:&[u32])->Result<Poly,Error>{
+    if points.is_empty(){return Ok(vec![1]);}
+    if points.len()==1{return Ok(vec![sub(0,points[0]),1]);}
+    let m=points.len()/2;
+    product(&locator(&points[..m])?,&locator(&points[m..])?)
+}
+#[derive(Debug,PartialEq,Eq)]
+pub(crate) struct ErasureMainCandidate{
+    pub(crate) columns:[Poly;2],
+    pub(crate) known_errors:usize,
+}
+/// Recover the unique shared-radius candidate on authenticated positions.
+/// None means no candidate within the stated error radius on supplied rows.
+/// Insufficient openings, unsupported geometry and resource failures are Err.
+pub(crate) fn recover_main_erasures(n:usize,t:usize,max_points:usize,
+    rows:&[(usize,[u32;2])])->Result<Option<ErasureMainCandidate>,Error>{
+    let top=n.checked_mul(16).ok_or("erasure domain overflow")?;
+    if n<2||!n.is_power_of_two()||top>1<<26||top>max_points||rows.len()>top{
+        return Err("erasure geometry/capacity");
+    }
+    let d=2*n+1;
+    let need=d.checked_add(t.checked_mul(2).ok_or("radius overflow")?).ok_or("radius overflow")?;
+    if rows.len()<need{return Err("insufficient authenticated positions");}
+    let mut seen=vec![false;top];
+    for &(i,v) in rows{
+        if i>=top||seen[i]||v.iter().any(|&x|u64::from(x)>=P){return Err("duplicate or malformed row");}
+        seen[i]=true;
+    }
+    let omega=pow(G,(P-1)/top as u64);
+    let mut points=vec![0;top];let mut x=G;
+    for v in &mut points{*v=x;x=mul(x,omega);}
+    reversed(&mut points);
+    let missing:Poly=points.into_iter().zip(&seen).filter_map(|(x,s)|(!*s).then_some(x)).collect();
+    let z=locator(&missing)?;drop(missing);
+    let z_eval=eval_word(&z,top)?;
+    // Z vanishes precisely on the erased points. P*Z has degree <d+e.
+    if z_eval.iter().zip(&seen).any(|(&z,s)|(z!=0)!=*s){return Err("locator invariant");}
+    let mut polys=[vec![],vec![]];
+    for c in 0..2{
+        let mut word=vec![0;top];
+        for &(i,v) in rows{word[i]=mul(v[c],z_eval[i]);}
+        let Some(weighted)=decode(&word,d+top-rows.len(),t,max_points)?else{return Ok(None);};
+        let (p,r)=divrem(&weighted,&z)?;
+        if !r.is_empty()||p.len()>d{return Ok(None);}
+        polys[c]=p;
+    }
+    let ev0=eval_word(&polys[0],top)?;let ev1=eval_word(&polys[1],top)?;
+    let known_errors=rows.iter().filter(|(i,v)|[ev0[*i],ev1[*i]]!=*v).count();
+    if known_errors>t{return Ok(None);}
+    Ok(Some(ErasureMainCandidate{columns:[execution_values(&polys[0],n)?,execution_values(&polys[1],n)?],known_errors}))
+}
+#[test]
+fn fast_rs_native_erasure_joint_radius(){
+    let n=16;let top=16*n;let d=2*n+1;let t=7;
+    let p:Poly=(0..d).map(|i|(i*i+1) as u32).collect();
+    let q:Poly=(0..d).map(|i|(i+2) as u32).collect();
+    let a=eval_word(&p,top).unwrap();let b=eval_word(&q,top).unwrap();
+    let mut rows:Vec<_>=(0..d+2*t).map(|j|{let i=(13+31*j)%top;(i,[a[i],b[i]])}).collect();
+    for r in &mut rows[..t]{r.1[0]=add(r.1[0],1);r.1[1]=add(r.1[1],1);}
+    let v=recover_main_erasures(n,t,top,&rows).unwrap().unwrap();
+    assert_eq!(v.known_errors,t);
+    assert_eq!(v.columns,[execution_values(&p,n).unwrap(),execution_values(&q,n).unwrap()]);
+    // Shift an error in just the second column: both columns individually
+    // have t errors, but their union is t+1.
+    rows[0].1[1]=sub(rows[0].1[1],1);rows[t].1[1]=add(rows[t].1[1],1);
+    assert!(recover_main_erasures(n,t,top,&rows).unwrap().is_none());
+    assert!(recover_main_erasures(n,t,top,&rows[..rows.len()-1]).is_err());
+    rows[1]=rows[0];
+    assert!(recover_main_erasures(n,t,top,&rows).is_err());
+}

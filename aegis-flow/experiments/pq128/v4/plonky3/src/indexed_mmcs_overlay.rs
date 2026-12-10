@@ -11,8 +11,9 @@ use sha2::{Digest,Sha512};
 use std::sync::{Arc,Mutex};
 type D=[u64;8];
 pub(crate) type Log=Arc<Mutex<Vec<(u32,bool,Vec<u64>,D)>>>;
+use crate::indexed_database_extraction::{self as extraction,Database};
 #[derive(Clone,Debug)]
-struct IndexedHash {slot:u32,node:bool,log:Option<Log>}
+pub(crate) struct IndexedHash {slot:u32,node:bool,log:Option<Log>}
 impl CryptographicHasher<u64,D> for IndexedHash{
     fn hash_iter<I:IntoIterator<Item=u64>>(&self,input:I)->D{
         let mut h=Sha512::new();
@@ -82,7 +83,19 @@ impl MmcsTrait<F> for IndexedMmcs{
         self.scoped().open_multi_batch(indices,data)
     }
     fn verify_multi_batch<R:AsRef<[F]>+PartialEq>(&self,commit:&Self::Commitment,dims:&[Dimensions],indices:&[usize],rows:&[Vec<R>],proof:&Self::MultiProof)->Result<(),Self::Error>{
-        self.scoped().verify_multi_batch(commit,dims,indices,rows,proof)
+        let start=self.log.as_ref().map(|l|l.lock().unwrap().len());
+        self.scoped().verify_multi_batch(commit,dims,indices,rows,proof)?;
+        if let (Some(log),Some(start))=(&self.log,start){
+            let events=log.lock().unwrap();
+            let db=Database::new(&events[start..]).expect("native function/collision condition");
+            let slot=self.slot.expect("indexed slot");
+            let cap=commit.roots();
+            let values:Vec<Vec<Vec<F>>>=rows.iter().map(|batch|
+                batch.iter().map(|row|row.as_ref().to_vec()).collect()).collect();
+            extraction::check_and_extract(&db,slot,cap,dims,indices,&values,&proof.0,
+                &proof.1.sibling_hashes).expect("independent indexed CheckIO/extraction mismatch");
+        }
+        Ok(())
     }
 }
 pub(crate) type IndexedPcs=HidingFriPcs<F,Radix2Bowers,IndexedMmcs,ExtensionMmcs<F,E,IndexedMmcs>,StdRng>;
@@ -93,4 +106,39 @@ pub(crate) fn pcs(public:Option<[u8;64]>,log:Option<Log>)->IndexedPcs{
         mmcs:ExtensionMmcs::new(mmcs.clone())};
     IndexedPcs::new(Radix2Bowers::default(),mmcs,fri,RANDOM_CODEWORDS,
         pcs_rng(public.as_ref(),b"V5_INDEXED_PUBLIC_PCS"))
+}
+
+#[test]
+fn indexed_database_mixed_height_and_small_cap_regressions(){
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+    use crate::indexed_database_extraction::{extract_row,completed_row,check_and_extract};
+    for dims in [vec![Dimensions{height:64,width:3},Dimensions{height:32,width:2},
+        Dimensions{height:8,width:1}],vec![Dimensions{height:8,width:1}],vec![Dimensions{height:4,width:3}]]{
+        let log:Log=Default::default();
+        let prover=IndexedMmcs::make(Some(5),None,None);
+        let mats=dims.iter().enumerate().map(|(i,d)|RowMajorMatrix::new(
+            (0..d.width*d.height).map(|j|F::from_u32((1+i*1000+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
+        let (cap,data)=prover.commit(mats);
+        let max=dims.iter().map(|d|d.height).max().unwrap();
+        let indices=[max-1,0,max/2,max-1];
+        let (rows,proof)=prover.open_multi_batch(&indices,&data);
+        let verifier=IndexedMmcs::make(Some(5),None,Some(log.clone()));
+        verifier.verify_multi_batch(&cap,&dims,&indices,&rows,&proof).unwrap();
+        let events=log.lock().unwrap();
+        let db=Database::new(&events).unwrap();
+        check_and_extract(&db,5,cap.roots(),&dims,&indices,&rows,&proof.0,&proof.1.sibling_hashes).unwrap();
+        assert!(extract_row(&db,6,cap.roots(),&dims,0,0).is_err());
+        let empty=Database::new(&[]).unwrap();
+        assert_eq!(completed_row(&empty,5,cap.roots(),&dims,0,0).unwrap(),vec![F::ZERO;dims[0].width]);
+        let mut forged=rows.clone();forged[0][0][0]+=F::ONE;
+        assert!(check_and_extract(&db,5,cap.roots(),&dims,&indices,&forged,&proof.0,&proof.1.sibling_hashes).is_err());
+        let mut salts=proof.0.clone();salts[0][0][0]+=F::ONE;
+        assert!(check_and_extract(&db,5,cap.roots(),&dims,&indices,&rows,&salts,&proof.1.sibling_hashes).is_err());
+        // Force a distinct-input collision and contradictory repeated input.
+        let mut bad=events.clone();let mut e=bad[0].clone();e.0=6;bad.push(e);
+        assert!(Database::new(&bad).is_err());
+        let mut bad=events.clone();let mut e=bad[0].clone();e.3[0]^=1;bad.push(e);
+        assert!(Database::new(&bad).is_err());
+    }
 }

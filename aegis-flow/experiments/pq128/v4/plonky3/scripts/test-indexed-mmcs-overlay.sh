@@ -15,3 +15,5 @@ for crate in commit fri batch-stark; do
 done
 cargo "${args[@]}" test --release --features indexed-mmcs-overlay \
  --manifest-path "$out/lab/v4/plonky3/Cargo.toml" indexed_full_history_native_wired_proof -- --test-threads=1
+cargo "${args[@]}" test --release --features indexed-mmcs-overlay \
+ --manifest-path "$out/lab/v4/plonky3/Cargo.toml" indexed_database_mixed_height_and_small_cap_regressions -- --test-threads=1

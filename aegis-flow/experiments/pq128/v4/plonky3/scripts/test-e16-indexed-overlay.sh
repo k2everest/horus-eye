@@ -93,3 +93,5 @@ const r=closure(JSON.parse(readFileSync(process.argv[2],'utf8')));
 console.log('AEGIS_E16_CONDITIONAL_CLOSURE',JSON.stringify(r));
 if(!r.algebraicTermsBelowTerminal||!r.conditionalResidualComponentPass||!r.mask.upstreamBudgetPass)throw Error('CONDITIONAL_SCREEN_FAILED');
 JS
+cargo "${args[@]}" test --release --offline --features indexed-e16-overlay \
+ --manifest-path "$out/lab/v4/plonky3/Cargo.toml" fast_rs_native -- --test-threads=1 --nocapture

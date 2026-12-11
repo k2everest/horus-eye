@@ -1,0 +1,93 @@
+{
+  "schema": "AEGIS_CONCRETE_LWE_PARAMETER_SCREEN_V1",
+  "checks": 70,
+  "old": {
+    "n": "2048",
+    "l": "2720",
+    "k": "24",
+    "b": "1",
+    "B": "32",
+    "h": "200",
+    "m": "114832",
+    "q": "16777216",
+    "noise": "3674624",
+    "correct": true,
+    "keyBits": "13140455424",
+    "ctBits": "114432",
+    "randomBits": "114832",
+    "terms": "547518976",
+    "pairHidingBoundBits": "200",
+    "lifetimeHidingBoundBits": "168",
+    "concreteHardnessCertified": false,
+    "pq128Demonstrated": false
+  },
+  "bestFixedNoise": {
+    "n": "2048",
+    "l": "2720",
+    "k": "32",
+    "b": "11",
+    "B": "32",
+    "h": "200",
+    "m": "13907",
+    "q": "4294967296",
+    "noise": "910964128",
+    "correct": true,
+    "keyBits": "2121874432",
+    "ctBits": "152576",
+    "randomBits": "152977",
+    "terms": "66308576",
+    "pairHidingBoundBits": "200",
+    "lifetimeHidingBoundBits": "168",
+    "concreteHardnessCertified": false,
+    "pq128Demonstrated": false
+  },
+  "bestUnfiltered": {
+    "n": "2048",
+    "l": "2720",
+    "k": "31",
+    "b": "12",
+    "B": "8",
+    "h": "200",
+    "m": "12351",
+    "q": "2147483648",
+    "noise": "404618760",
+    "correct": true,
+    "keyBits": "1825576608",
+    "ctBits": "147808",
+    "randomBits": "148212",
+    "terms": "58889568",
+    "pairHidingBoundBits": "200",
+    "lifetimeHidingBoundBits": "168",
+    "concreteHardnessCertified": false,
+    "pq128Demonstrated": false
+  },
+  "dualOld": {
+    "heuristicOnly": true,
+    "notAttackLowerBound": true,
+    "fullEstimatorExecuted": false,
+    "best": {
+      "beta": 1759,
+      "d": 5081,
+      "rootHermiteLog2": 0.001903702010692067,
+      "predictedLog2Norm": 19.346396198554302,
+      "targetLog2Norm": 19.348503870527683,
+      "coreSvpQuantumExponent": 466.13500000000005,
+      "coreSvpClassicalExponent": 513.6279999999999
+    }
+  },
+  "dualBest": {
+    "heuristicOnly": true,
+    "notAttackLowerBound": true,
+    "fullEstimatorExecuted": false,
+    "best": {
+      "beta": 1043,
+      "d": 4794,
+      "rootHermiteLog2": 0.002851981208897122,
+      "predictedLog2Norm": 27.34281927548618,
+      "targetLog2Norm": 27.348503870527683,
+      "coreSvpQuantumExponent": 276.39500000000004,
+      "coreSvpClassicalExponent": 304.556
+    }
+  },
+  "pq128": false
+}

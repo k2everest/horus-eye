@@ -1,0 +1,25 @@
+{
+  "schema": "AEGIS_ACCEPTANCE_WEIGHTED_EXTRACTION_SCREEN_V1",
+  "checks": 3547,
+  "profile": {
+    "L": "2417851639229258349412352",
+    "repetitions": "1440",
+    "calls": "983811839458254645254473146981600",
+    "oracleCalls": "983811839458254645254473146981600",
+    "primitiveGates": "983811839458254645254473146981600",
+    "lifetimeCalls": "4225439675890806058608043763996173113753600",
+    "cutoffNumerator": "4294967296",
+    "cutoffDenominator": "5846006549323611672814739330865132078623730171904",
+    "timeoutNumerator": "4294967296",
+    "timeoutDenominator": "5846006549323611672814739330865132078623730171904",
+    "perAttemptQueryCapPass": false,
+    "lifetimeGateCapPass": false,
+    "conditionalOnResetAndReflections": true,
+    "preservesGoodComponent": true,
+    "actualQuantumRepairProved": false,
+    "pq128Demonstrated": false
+  },
+  "conditionalRRBRBits": 142.93350488551732,
+  "expectedOnlyNotStrict": true,
+  "pq128": false
+}

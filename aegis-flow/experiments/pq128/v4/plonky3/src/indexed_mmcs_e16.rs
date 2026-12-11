@@ -241,3 +241,29 @@ fn fast_rs_native_authenticated_collector_fixed_cap(){
     let expected=crate::fast_rs_native::recover_main(n,top,|i|Ok([a[i],b[i]])).unwrap().unwrap();
     assert_eq!(cand.columns,expected.columns);
 }
+
+#[test]
+fn fast_rs_native_distinct_authenticated_read_labels(){
+    use p3_field::PrimeCharacteristicRing;
+    use p3_matrix::dense::RowMajorMatrix;
+    // Real indexed salted MMCS, same cap, two legitimate opening labels.
+    // This validates the premise of the abstract two-challenge counterexample,
+    // not an attack on a native prover's acceptance operator.
+    let top=64;let dims=[Dimensions{height:top,width:18}];
+    let mut values=vec![F::ZERO;top*18];
+    values[18]=F::ONE;
+    let prover=IndexedMmcs::make(Some(0),None,None);
+    let (cap,data)=prover.commit(vec![RowMajorMatrix::new(values,18)]);
+    let verifier=IndexedMmcs::make(Some(0),None,None);
+    let mut labels=Vec::new();
+    for i in [0usize,1]{
+        let (rows,proof)=prover.open_multi_batch(&[i],&data);
+        verifier.verify_multi_batch(&cap,&dims,&[i],&rows,&proof).unwrap();
+        labels.push([rows[0][0][0].as_canonical_u32(),rows[0][0][1].as_canonical_u32()]);
+    }
+    assert_eq!(labels,vec![[0,0],[1,0]]);
+    // In toy coherent challenge state |+>, C=|+><+|, P=I.
+    // Copying these distinct labels dephases the two positions.
+    // Tr[(I-C) rho_read]=1/2, and defect Gram=(1/2) I.
+    assert_ne!(labels[0],labels[1]);
+}

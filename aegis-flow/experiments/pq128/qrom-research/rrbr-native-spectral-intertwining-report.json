@@ -1,0 +1,26 @@
+{
+  "schema": "AEGIS_NATIVE_SPECTRAL_INTERTWINING_V1",
+  "checks": 520,
+  "profile": {
+    "attempts": "4294967296",
+    "reads": "141283",
+    "thresholdBits": "164",
+    "factorNormBits": "0",
+    "residualBits": "82",
+    "upperNumerator": "401734511064747568885490523085290650630550748445698208825344",
+    "upperDenominator": "546812681195752981093125556779405341338292357723303109106442651602488249799843980805878294255763456",
+    "conditionalPass": true,
+    "factorizationScope": "whole_read_schedule",
+    "nativeFactorizationProved": false,
+    "pq128Demonstrated": false
+  },
+  "toy": {
+    "retainedNumerator": "2",
+    "denominator": "4",
+    "leakageNumerator": "2",
+    "allDistinct": true
+  },
+  "conditionalResidualBits": 142.93350488551732,
+  "nativeIntertwiningProved": false,
+  "pq128": false
+}

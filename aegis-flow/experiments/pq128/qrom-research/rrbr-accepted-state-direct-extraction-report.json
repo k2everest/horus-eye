@@ -1,0 +1,44 @@
+{
+  "schema": "AEGIS_ACCEPTED_STATE_DIRECT_REPAIR_V1",
+  "checks": 8102,
+  "profile": {
+    "rounds": "2923003274661805836407369665432566039311865085951",
+    "attempts": "4294967296",
+    "batches": "141283",
+    "weightedFailureNumerator": "4294967296",
+    "weightedFailureDenominator": "5846006549323611672814739330865132078623730171904",
+    "singleRestoreLifetimePass": true,
+    "measurements": "25108406941546723055343157692830665664409421777851843084288",
+    "gates": "25108406941546723055343157692830665664409421777851843084288",
+    "queries": "25108406941546723055343157692830665664409421777851843084288",
+    "gateCapPass": false,
+    "queryCapPass": false,
+    "repeatedBatchCouplingProved": false,
+    "actualNativeRepairProved": false,
+    "pq128Demonstrated": false
+  },
+  "singleAttempt": {
+    "rounds": "680564733841876926926749214863536422911",
+    "attempts": "1",
+    "batches": "141283",
+    "weightedFailureNumerator": "1",
+    "weightedFailureDenominator": "1361129467683753853853498429727072845824",
+    "singleRestoreLifetimePass": true,
+    "measurements": "1361129467683753853853498429727072845823",
+    "gates": "1361129467683753853853498429727072845823",
+    "queries": "1361129467683753853853498429727072845823",
+    "gateCapPass": false,
+    "queryCapPass": false,
+    "repeatedBatchCouplingProved": false,
+    "actualNativeRepairProved": false,
+    "pq128Demonstrated": false
+  },
+  "leakage": {
+    "unmeasured": 0.00048828125,
+    "measured": 0.5002441406250002,
+    "irrecoverableMass": 0.5
+  },
+  "conditionalRRBRBits": 142.93350488551732,
+  "acceptedStateWitnessExtractionProved": false,
+  "pq128": false
+}

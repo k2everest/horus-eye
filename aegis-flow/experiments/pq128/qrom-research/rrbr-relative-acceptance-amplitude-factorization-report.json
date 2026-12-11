@@ -1,0 +1,18 @@
+{
+  "schema": "AEGIS_RELATIVE_ACCEPTANCE_FACTORIZATION_V1",
+  "checks": 2574,
+  "profile": {
+    "N": "67108864",
+    "conditionalRelativeUpperNumerator": "401734511064747568885490523085290650630550748445698208825344",
+    "conditionalRelativeUpperDenominator": "546812681195752981093125556779405341338292357723303109106442651602488249799843980805878294255763456",
+    "conditionalResidualPass": true,
+    "toyFixedRestorationDefectSquaredNumerator": "67108863",
+    "toyFixedRestorationDefectSquaredDenominator": "67108864",
+    "toyMeetsDefect": false,
+    "nativeFactorizationProved": false,
+    "pq128Demonstrated": false
+  },
+  "conditionalResidualBits": 142.93350488551732,
+  "nativeFactorizationProved": false,
+  "pq128": false
+}

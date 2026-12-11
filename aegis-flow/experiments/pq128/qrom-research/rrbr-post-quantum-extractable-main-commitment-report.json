@@ -1,0 +1,39 @@
+{
+  "schema": "AEGIS_DUAL_MODE_MAIN_COMMITMENT_DECISION_V1",
+  "checks": 58,
+  "profile": {
+    "bytes": "340",
+    "bits": "2720",
+    "includesSpendSecret": true,
+    "fullTraceEncryptionRequired": false
+  },
+  "depth32": {
+    "bytes": "2388",
+    "bits": "19104",
+    "includesSpendSecret": true,
+    "fullTraceEncryptionRequired": false
+  },
+  "ledger": {
+    "denominator": "13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084096",
+    "alternateSetupKnowledgeNumerator": null,
+    "publicPrivacyNumerator": null,
+    "missing": [
+      "setupModeSwitch",
+      "augmentedSoundness",
+      "extractionConsistency",
+      "productionHiding",
+      "augmentedZk",
+      "gateTotal",
+      "queryTotal",
+      "scope"
+    ],
+    "resourcePass": false,
+    "conditionalNumericPass": false,
+    "sameRealSetupExtractionProved": false,
+    "productionApproved": false,
+    "pq128Demonstrated": false
+  },
+  "architecture": "dual-mode alternate setup research only",
+  "liveTrapdoorAllowed": false,
+  "pq128": false
+}

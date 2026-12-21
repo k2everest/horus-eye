@@ -44,3 +44,32 @@ test('uniform terminal CheckIO bound is attained by evenly spaced draws in both 
   assert.equal(2*observed,expected);
  }
 });
+
+test('all 4096 ordered draws on eight rows respect each batch ceiling, including repeats',()=>{
+ for(const capHeight of [0,1,3,4]){
+  const shape={inputHeights:[3,2],publicIndex:1,globalHeight:3,
+   foldArities:[2,1],querySlots:4,capHeight};
+  const bound=terminalCheckIoUpperBound(shape);
+  let maxTotal=0;
+  for(let word=0;word<4096;word++){
+   const draws=[0,3,6,9].map(shift=>(word>>shift)&7);
+   let total=0;
+   for(const [i,height] of [3,2,1,0].entries()){
+    // Independently collect visited nodes by their binary heap addresses.
+    const visited=new Set();
+    for(const row of draws){
+     let node=(8+row)>>(3-height);
+     do {visited.add(node);node>>=1;} while(node>=2**capHeight);
+    }
+    assert.ok(2*visited.size<=bound.commitments[i].cleanCheckIoCalls);
+    total+=2*visited.size;
+   }
+   maxTotal=Math.max(maxTotal,total);
+  }
+  assert.equal(maxTotal,bound.maxModeledCleanCheckIoCalls);
+  for(const querySlots of [0,1.5,4097])
+   assert.throws(()=>terminalCheckIoUpperBound({...shape,querySlots}),/CHECKIO_QUERY_SLOTS/);
+  for(const invalid of [-1,1.5,28])
+   assert.throws(()=>terminalCheckIoUpperBound({...shape,capHeight:invalid}),/CHECKIO_CAP_HEIGHT/);
+ }
+});

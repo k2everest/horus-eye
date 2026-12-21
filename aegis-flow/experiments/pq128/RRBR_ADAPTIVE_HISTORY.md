@@ -264,3 +264,11 @@ restoration, or identifying a mutable superposition Record interface with
 this model. The actual extractor schedule, transfer to the original game,
 coverage for polynomial decoding, financial witness existence, privacy
 and PQ128 remain open.
+
+## Checkpoint restoration
+
+[Checkpoint restoration](RRBR_CHECKPOINT_RESTORATION.md) uses the first
+bound on standalone trials. Under passive issuance and fixed external
+targets it compares a reader without hidden snapshot access to ideal
+labels and separates erasure of temporary data from restoration of the
+original purification.

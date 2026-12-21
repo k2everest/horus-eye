@@ -184,13 +184,47 @@ fn native_postcard_pruned_multiproof_to_selector_fixture(){
 #[test]
 fn native_small_postcard_byte_cap_fixture(){
     use p3_field::PrimeField32;
-    let mmcs=Mmcs::new(FH::new(Sha512Words(LEAF)),Compress::new(Sha512Words(NODE)),
-        1,StdRng::seed_from_u64(1703));
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let mmcs = Audited::new(
+        SerializingHasher::new(Observer { domain: LEAF, events: events.clone() }),
+        CompressionFunctionFromHasher::new(Observer { domain: NODE, events: events.clone() }),
+        1, StdRng::seed_from_u64(1703),
+    );
+    let verifier = Mmcs::new(FH::new(Sha512Words(LEAF)), Compress::new(Sha512Words(NODE)),
+        1, StdRng::seed_from_u64(1704));
     let dims=[Dimensions{width:1,height:4},Dimensions{width:2,height:2}];
     let matrices:Vec<_>=dims.iter().enumerate().map(|(i,d)|
         RowMajorMatrix::new((0..d.width*d.height).map(|j|
             F::from_u32((1+i*100+j) as u32)).collect::<Vec<_>>(),d.width)).collect();
     let (cap,data)=mmcs.commit(matrices);
+    // Freeze the synthetic commitment table before any opening. For this
+    // geometry the first two records in row 0 are the top injection node
+    // and its salted short group. Export just these expected preimages.
+    let at_issue = events.lock().unwrap().clone();
+    assert!(at_issue.iter().all(|e| e.digest == independent_digest(e)));
+    let req = ExtractRequest { cap: vec![cap[0],cap[1]], dims: &dims };
+    let saved = native_multi_extract(&at_issue, std::slice::from_ref(&req)).unwrap();
+    let original = &saved[0].rows[&0].records;
+    let (node, leaf) = (&original[0], &original[1]);
+    assert_eq!((node.domain, node.digest), (NODE, cap[0]));
+    assert_eq!(leaf.domain, LEAF);
+    assert_eq!(&node.words[8..], &leaf.digest[..]);
+    let encode = |e: &Event| hex::encode(e.words.iter()
+        .flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>());
+    assert_eq!(2 * leaf.words.len(), dims[1].width + SALT_ELEMS);
+
+    let mut openings = Vec::new();
+    for i in 0..4 {
+        for j in 0..4 {
+            let pair = [i, j];
+            let (answer, pf) = mmcs.open_multi_batch(&pair, &data);
+            verifier.verify_multi_batch(&cap, &dims, &pair, &answer, &pf).unwrap();
+            native_check_committed_snapshot(&saved[0], &at_issue, &req, &pair, &answer, &pf).unwrap();
+            openings.push(serde_json::json!({
+                "indices": pair, "wire": hex::encode(postcard::to_allocvec(&(&answer, &pf)).unwrap())
+            }));
+        }
+    }
     let indices=[0usize,2];
     let (rows,proof)=mmcs.open_multi_batch(&indices,&data);
     assert!(mmcs.verify_multi_batch(&cap,&dims,&indices,&rows,&proof).is_ok());
@@ -209,7 +243,8 @@ fn native_small_postcard_byte_cap_fixture(){
     assert_ne!(proof.1.sibling_hashes.len(),other_proof.1.sibling_hashes.len());
     if let Ok(path)=std::env::var("AEGIS_SYNTHETIC_BYTE_CAP_FIXTURE"){
         std::fs::write(path,serde_json::to_vec(&serde_json::json!({
-            "schema":"AEGIS_NATIVE_SMALL_BYTE_CAP_V1","wire":hex::encode(wire),
+            "schema":"AEGIS_NATIVE_SMALL_BYTE_CAP_V2","wire":hex::encode(wire),
+            "openings":openings,"original_raw":encode(leaf),"original_pair":encode(node),
             "indices":indices,"roots":roots,"widths":[1,2],"heights":[2,1],
             "log_tall":2,"cap_height":1,"sibling_count":proof.1.sibling_hashes.len(),
             "other_wire":hex::encode(other_wire),"other_indices":other_indices,

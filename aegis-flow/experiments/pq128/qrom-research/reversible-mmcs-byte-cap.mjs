@@ -125,22 +125,84 @@ export function* nativeByteCapGates(c){
  for(const g of nestedGates(c.parser))yield map(g,c.pm);
  for(let i=c.parserCopy.length-1;i>=0;i--)yield c.parserCopy[i];
 }
+
+// The output register is an XOR target in the compiler's c.output order.
+// Scalar targets keep the original verdict-only interface. With nonzero
+// targets, out and extract decode the final register, not a fresh verdict.
 export function runNativeByteCap(c,wire,indices,roots,target=0){
- if(!(wire instanceof Uint8Array)||wire.length>c.capacity||wire.length<1||!Array.isArray(indices)||indices.length!==c.queries||
-   indices.some(x=>!Number.isInteger(x)||x<0||x>=2**c.logTall)||!Array.isArray(roots)||roots.length!==c.roots.length||roots.some(x=>!(x instanceof Uint8Array)||x.length!==64)||![0,1].includes(target))throw Error('BYTE_CAP_INPUT');
- const b=new Uint8Array(c.wireCount);
- c.bytes.forEach((w,i)=>b[w]=((wire[i>>3]??0)>>(i&7))&1);
- c.length.forEach((w,i)=>b[w]=(wire.length>>i)&1);
- c.indices.forEach((r,j)=>r.forEach((w,i)=>b[w]=(indices[j]>>i)&1));
- c.roots.forEach((r,j)=>r.forEach((w,i)=>b[w]=(roots[j][i>>3]>>(i&7))&1));
- b[c.verdict]=target;const initial=b.slice();let gates=0;
- for(const [op,a,d,e] of nativeByteCapGates(c)){
-   if(op==='X')b[a]^=1;else if(op==='CX')b[d]^=b[a];else if(op==='CCX')b[e]^=b[a]&b[d];else throw Error('BYTE_CAP_GATE');gates++;
+ return runNativeByteCapBatch(c,[{wire,indices,roots,target}])[0];
+}
+
+// Run up to 32 classical basis inputs in parallel, one bit per lane of
+// each wire. Gate counts are for one circuit application, independent of
+// the number of examples. No lane can control another lane.
+export function runNativeByteCapBatch(c,examples){
+ if(!Array.isArray(examples)||examples.length<1||examples.length>32)throw Error('BYTE_CAP_BATCH');
+ const b=new Uint32Array(c.wireCount),output=new Uint8Array(c.wireCount);
+ const validWire=w=>Number.isInteger(w)&&w>=0&&w<b.length;
+ for(const w of c.output){
+   if(!validWire(w)||output[w])throw Error('BYTE_CAP_OUTPUT');
+   output[w]=1;
  }
- const out=b[c.verdict];
- const extract=c.extraction?{found:!!b[c.extraction.found],raw:readBytes(c.extraction.raw),path:c.extraction.path.map(p=>({level:p.level,index:p.index,kind:p.kind,left:readBytes(p.left),right:readBytes(p.right)}))}:null;
- function readBytes(wires){return Uint8Array.from({length:wires.length/8},(_,i)=>wires.slice(i*8,i*8+8).reduce((a,w,j)=>a|(b[w]<<j),0));}
- c.output.forEach(w=>b[w]=initial[w]);
- if(b.some((x,i)=>x!==initial[i]))throw Error('BYTE_CAP_DIRTY');
- return {out,extract,gates,wires:c.wireCount,cleanWorkspace:true,quantumCpbProved:false,pq128Demonstrated:false};
+ const active=0xffffffff>>>(32-examples.length);
+ for(let lane=0;lane<examples.length;lane++){
+   const {wire,indices,roots,target=0}=examples[lane]??{};
+   if(!(wire instanceof Uint8Array)||wire.length>c.capacity||wire.length<1||
+      !Array.isArray(indices)||indices.length!==c.queries||
+      !Array.isArray(roots)||roots.length!==c.roots.length)throw Error('BYTE_CAP_INPUT');
+   const put=(w,v)=>{b[w]|=(v&1)<<lane;};
+   c.bytes.forEach((w,i)=>put(w,(wire[i>>3]??0)>>(i&7)));
+   c.length.forEach((w,i)=>put(w,wire.length>>i));
+   c.indices.forEach((r,j)=>{
+     if(!Number.isInteger(indices[j])||indices[j]<0||indices[j]>=2**c.logTall)throw Error('BYTE_CAP_INPUT');
+     r.forEach((w,i)=>put(w,indices[j]>>i));
+   });
+   c.roots.forEach((r,j)=>{
+     if(!(roots[j] instanceof Uint8Array)||roots[j].length!==64)throw Error('BYTE_CAP_INPUT');
+     r.forEach((w,i)=>put(w,roots[j][i>>3]>>(i&7)));
+   });
+   if(target instanceof Uint8Array){
+     if(target.length!==c.output.length||target.some(bit=>bit>1))throw Error('BYTE_CAP_TARGET');
+     c.output.forEach((w,i)=>put(w,target[i]));
+   }else{
+     if(target!==0&&target!==1)throw Error('BYTE_CAP_INPUT');
+     put(c.verdict,target);
+   }
+ }
+ const initial=b.slice(),gateCounts={X:0,CX:0,CCX:0};
+ let copies=0;
+ for(const gate of nativeByteCapGates(c)){
+   const [op,a,d,e]=gate;
+   if(!validWire(a))throw Error('BYTE_CAP_GATE_WIRES');
+   let dest,value;
+   if(op==='X'&&gate.length===2){
+     dest=a;value=active;gateCounts.X++;
+   }else if(op==='CX'&&gate.length===3){
+     if(!validWire(d)||a===d)throw Error('BYTE_CAP_GATE_WIRES');
+     if(output[a])throw Error('BYTE_CAP_OUTPUT_CONTROL');
+     dest=d;value=b[a];gateCounts.CX++;
+   }else if(op==='CCX'&&gate.length===4){
+     if(!validWire(d)||!validWire(e)||a===d||d===e||a===e)throw Error('BYTE_CAP_GATE_WIRES');
+     if(output[a]||output[d])throw Error('BYTE_CAP_OUTPUT_CONTROL');
+     dest=e;value=b[a]&b[d];gateCounts.CCX++;
+   }else throw Error('BYTE_CAP_GATE');
+   // The generator yields the original copy gates by reference, in order.
+   if(output[dest]&&gate!==c.outputCopy[copies++])throw Error('BYTE_CAP_OUTPUT_WRITE');
+   b[dest]^=value;
+ }
+ if(copies!==c.outputCopy.length)throw Error('BYTE_CAP_OUTPUT_WRITE');
+ // Inspect, never reset, the final state. This checks all inputs and all
+ // scratch wires simultaneously for every lane.
+ for(let w=0;w<b.length;w++)if(!output[w]&&b[w]!==initial[w])throw Error('BYTE_CAP_DIRTY');
+ const gates=gateCounts.X+gateCounts.CX+gateCounts.CCX;
+ return examples.map((_,lane)=>{
+   const bit=w=>(b[w]>>>lane)&1;
+   const readBytes=wires=>Uint8Array.from({length:wires.length/8},(_,i)=>
+     wires.slice(i*8,i*8+8).reduce((a,w,j)=>a|(bit(w)<<j),0));
+   const extract=c.extraction?{found:!!bit(c.extraction.found),raw:readBytes(c.extraction.raw),
+     path:c.extraction.path.map(p=>({level:p.level,index:p.index,kind:p.kind,left:readBytes(p.left),right:readBytes(p.right)}))}:null;
+   return {out:bit(c.verdict),extract,targetBits:Uint8Array.from(c.output,bit),
+     gates,gateCounts:{...gateCounts},wires:c.wireCount,cleanWorkspace:true,outputXorOnly:true,
+     quantumCpbProved:false,pq128Demonstrated:false};
+ });
 }

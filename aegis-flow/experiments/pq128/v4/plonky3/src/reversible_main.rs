@@ -1,4 +1,4 @@
-//! Test-only round trip for WiredAir's first private PCS commitment.
+//! Test-only WiredAir private PCS round trip and public preprocessing cap.
 //! Field permutations and ideal hash-XOR operations, not a qubit implementation.
 use crate::{
     Chall, Compress, E, F, FH, LOG_BLOWUP, Mmcs, Pcs, RANDOM_CODEWORDS, SALT_ELEMS, Sha512Words,
@@ -19,6 +19,7 @@ use rand::{
 };
 
 type Digest = [u64; 8];
+pub(crate) type Cap = p3_symmetric::MerkleCap<F, Digest>;
 const ROOTS: usize = 8;
 const LEAF: &[u8] = b"AEGIS_V4_P3_LEAF_SHA512_V2\0";
 const NODE: &[u8] = b"AEGIS_V4_P3_NODE_SHA512_V2\0";
@@ -82,8 +83,8 @@ fn cap_xor(lde: &RowMajorMatrix<F>, seed: [u8; 32], out: &mut [Digest; ROOTS]) {
 // Independent native Merkle path for the full-size experiment. Each root
 // is one aligned subtree. One MMCS keeps the salt stream continuous across
 // chunks. Its temporary tree is dropped before starting the next root.
-fn check_subtrees(lde: &RowMajorMatrix<F>, seed: [u8; 32], cap: &[Digest; ROOTS]) {
-    let mut rng = StdRng::from_seed(seed);
+fn native_subtrees(lde: &RowMajorMatrix<F>, mut rng: StdRng) -> Cap {
+    // Match val_mmcs.clone() for the FRI extension in the PCS constructor.
     let _fri_fork = StdRng::from_rng(&mut rng);
     let native = Mmcs::new(
         FH::new(Sha512Words(LEAF)),
@@ -91,19 +92,32 @@ fn check_subtrees(lde: &RowMajorMatrix<F>, seed: [u8; 32], cap: &[Digest; ROOTS]
         0,
         rng,
     );
-    let chunk = lde.values.len() / ROOTS;
-    assert_eq!(chunk * ROOTS, lde.values.len());
-    for (rows, expected) in lde.values.chunks_exact(chunk).zip(cap) {
+    assert!(lde.height().is_power_of_two() && lde.height() >= ROOTS);
+    let chunk = lde.height() / ROOTS * lde.width;
+    let mut roots = Vec::with_capacity(ROOTS);
+    for rows in lde.values.chunks_exact(chunk) {
         let input = RowMajorMatrixView::new(rows, lde.width);
         let (root, _) = native.commit(vec![input]);
-        assert!(
-            root.num_roots() == 1 && &root[0] == expected,
-            "subtree root mismatch"
-        );
+        assert_eq!(root.num_roots(), 1);
+        roots.push(root[0]);
     }
+    assert_eq!(roots.len(), ROOTS);
+    Cap::new(roots)
 }
 
-pub(crate) fn round_trip(trace: &RowMajorMatrix<F>, compare_native: bool) {
+// Public instructions only. HidingFriPcs interleaves a zero row after each
+// instruction, with no private random codewords on the preprocessing path.
+pub(crate) fn public_cap(prep: &RowMajorMatrix<F>, program: &[u8; 64]) -> Cap {
+    assert!(prep.height().is_power_of_two() && prep.width == crate::wired_r1cs::PREP_WIDTH);
+    let mut padded = prep.with_zero_cols(prep.width);
+    padded.width = prep.width;
+    let mut lde = Radix2Bowers.coset_lde_batch(padded, LOG_BLOWUP, F::GENERATOR);
+    reverse_matrix_index_bits(&mut lde);
+    assert_eq!(lde.height(), 2 * prep.height() << LOG_BLOWUP);
+    native_subtrees(&lde, crate::pcs_rng(Some(program), b"PUBLIC_PREP_MMCS"))
+}
+
+pub(crate) fn round_trip(trace: &RowMajorMatrix<F>, compare_native: bool) -> Cap {
     let h = trace.height();
     assert!(h.is_power_of_two() && trace.width == 2);
     let mut salt_seed = [0; 32];
@@ -125,7 +139,12 @@ pub(crate) fn round_trip(trace: &RowMajorMatrix<F>, compare_native: bool) {
     assert_eq!(rows, 2 * h << LOG_BLOWUP);
     let mut cap = [[0u64; 8]; ROOTS];
     cap_xor(&lde, salt_seed, &mut cap);
-    check_subtrees(&lde, salt_seed, &cap);
+    let original_cap = Cap::new(cap.to_vec());
+    let reference = native_subtrees(&lde, StdRng::from_seed(salt_seed));
+    assert!(
+        (0..ROOTS).all(|i| reference[i] == cap[i]),
+        "subtree root mismatch"
+    );
 
     if compare_native {
         // Use the actual upstream commit path including both RNG streams.
@@ -174,6 +193,7 @@ pub(crate) fn round_trip(trace: &RowMajorMatrix<F>, compare_native: bool) {
         "AEGIS_MAIN_COMMIT_ROUND_TRIP_OK rows={rows} width={width} hash_xor_calls={} native_subtrees=8 whole_pcs_compared={compare_native}",
         2 * (2 * rows - ROOTS)
     );
+    original_cap
 }
 
 #[test]

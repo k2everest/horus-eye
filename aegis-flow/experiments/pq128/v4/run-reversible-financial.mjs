@@ -15,8 +15,8 @@ if(process.argv.length>3||!['--circuit','--native-trace','--main-commit','--full
 function screen(){
   if(process.platform!=='linux')throw Error('LINUX_REQUIRED_FOR_CAPACITY_SCREEN');
   const memory=assessSixSha512Memory({geometry:publicSixSha512Capacity(),...readLinuxAvailableMemoryKiB()});
-  // Main-only mode stores the 2.5 GiB extended matrix, one 1 GiB
-  // subtree and transient FFT buffers. This is a separate experiment.
+  // The main and preprocessing LDEs run sequentially. Each needs a
+  // 2.5 GiB matrix plus subtree storage. LogUp follows after both.
   const minimum=mode==='--main-commit'?6*1048576:memory.screening_threshold_kib;
   if(memory.available_memory_kib>=minimum)return true;
   console.log(JSON.stringify({mode,available_kib:memory.available_memory_kib,
@@ -52,7 +52,8 @@ if(mode==='--circuit'){
     ],900_000);
     if((mode==='--main-commit'||mode==='--full-replay')&&screen()){
       nativeTest(dir,'native_financial_reversible_main_commitment',
-        ['AEGIS_MAIN_COMMIT_ROUND_TRIP_OK rows=67108864 width=10 hash_xor_calls=268435440 native_subtrees=8 whole_pcs_compared=false'],
+        ['AEGIS_MAIN_COMMIT_ROUND_TRIP_OK rows=67108864 width=10 hash_xor_calls=268435440 native_subtrees=8 whole_pcs_compared=false',
+         'AEGIS_LOGUP_ROUND_TRIP_OK rows=4194304 width=4 native_transcript_prefix=true'],
         1_800_000);
     }
     if(mode==='--full-replay'&&!process.exitCode&&screen()){

@@ -27,6 +27,10 @@ use p3_matrix::dense::RowMajorMatrix;
 use p3_uni_stark::StarkGenericConfig;
 use crate::{F,Config,config};
 
+#[cfg(test)]
+#[path = "reversible_logup.rs"]
+mod reversible_logup;
+
 const PROGRAM_MAGIC:&[u8]=b"AEGIS_V4_BOOLEAN_PROGRAM_V1\0";
 const FINANCIAL_PROGRAM_MAGIC:&[u8]=b"AEGIS_V4_BOOLEAN_PROGRAM_V2\0";
 const MAX_GATES:usize=8_000_000;
@@ -945,8 +949,8 @@ mod tests{
     fn native_financial_reversible_main_commitment() {
         let (_, assignment, air) = six_hash_fixture();
         let trace = air.trace(&assignment).unwrap();
-        drop(air);
-        crate::reversible_main::round_trip(&trace, false);
+        let cap = crate::reversible_main::round_trip(&trace, false);
+        reversible_logup::round_trip(&air, &trace, cap, false);
     }
 
     #[test]

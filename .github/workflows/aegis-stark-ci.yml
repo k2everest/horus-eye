@@ -145,7 +145,7 @@ jobs:
 
   plonky3-v4-laboratory:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -173,7 +173,7 @@ jobs:
                   print(f'::error title=Plonky3 laboratory build::{diagnostic}', flush=True)
                   raise SystemExit(result.returncode)
           PY
-      - name: Check the reversible six-hash trace, masked main commitment and bounded V1 replay
+      - name: Check the six-hash trace, masked main commitment, LogUp round trip and bounded V1 replay
         run: node aegis-flow/experiments/pq128/v4/run-reversible-financial.mjs --main-commit
       - name: Cross-check native serialized multiproof against reversible selector and SHA512 word oracle
         run: |

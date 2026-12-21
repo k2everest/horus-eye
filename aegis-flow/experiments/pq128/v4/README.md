@@ -493,6 +493,7 @@ consensus has not been modified.
 ## Reversible financial execution
 
 The [financial prover laboratory](REVERSIBLE_FINANCIAL_PROVER.md) covers
-the six-hash Boolean computation, the masked main commitment round trip,
-and a separate native fixed-coin replay test. It lists the remaining
+the six-hash Boolean computation, the masked main commitment, bounded
+lookup sampling, the LogUp permutation trace and a separate native
+fixed-coin replay test. It lists the remaining
 backend stages and the memory requirements for each mode.

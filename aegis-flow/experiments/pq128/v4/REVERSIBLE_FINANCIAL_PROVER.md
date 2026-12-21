@@ -1,16 +1,18 @@
 # Reversible financial prover laboratory
 
-Research only. The lab distinguishes three kinds of evidence.
+Research only. The lab distinguishes the following stages.
 
 | Stage | Executable check | Scope |
 |---|---|---|
 | Financial assignment, acceptance and main trace | X, CX and CCX in forward and inverse order | All six SHA-512 calls on the 1×1 fixture |
 | Masked main LDE and salted Merkle cap | Invertible field operations and digest-XOR calls | All ten columns and eight subtrees |
+| LogUp challenges | Bounded digest-XOR and word operations checked against both native transcript drivers | First two E8 draws only |
+| LogUp permutation witness | Reversible field additions checked against native generation | Four E8 columns and the terminal |
 | Native proof and verification | Repeated classical proving with private coins held fixed | Bounded V1 in ordinary CI, full V2 requires the memory screen |
 
 A reversible STARK implementation through the serialized receipt is still
-open. In particular this lab has no reversible LogUp witness builder,
-quotient prover, transcript sampler, FRI opening prover or Postcard encoder.
+open. The remaining stages include the permutation commitment, quotient
+prover, later transcript rounds, FRI opening prover and Postcard encoder.
 The classical replay does not implement the inverse of those computations.
 
 ## Reproduce from the repository root
@@ -28,10 +30,12 @@ node run-reversible-financial.mjs --full-replay
 ```
 
 The modes are cumulative. Native trace mode compares the complete data
-and runs a prefix proof. Main commitment mode screens for 6 GiB available
-on Linux. The extension alone needs 2.5 GiB and the reusable digest tree
+and runs a prefix proof. Main commitment mode includes the lookup phase and screens
+for 6 GiB available on Linux. The extension alone needs 2.5 GiB and the reusable digest tree
 1 GiB. The reference subtree comparison allocates temporary salts and
-digest layers separately. Full replay uses the existing six-hash capacity
+digest layers separately. Public preprocessing uses a second LDE after
+the main matrix has been released. The LogUp run compares two 512 MiB
+matrices after both extended matrices have been released. Full replay uses the existing six-hash capacity
 screen before creating the private files and before the expensive steps.
 A capacity refusal exits 78. These screens are engineering estimates.
 
@@ -95,6 +99,54 @@ over the same extended matrix with a continuous salt stream. The 4,096-row
 test additionally compares all roots against an unsplit HidingFriPcs
 commitment starting at the original trace. The large comparison shares
 the LDE and never materializes an unsplit native tree.
+
+## Drawing the first lookup challenges
+
+The retained eight main roots feed both native batch transcript drivers.
+Public preprocessing interleaves zero rows and derives its salt stream
+from the program digest alone. The small test cross-checks the eight
+public roots with an unsplit ProverData commitment. Both transcript drivers
+stop after sampling the first lookup pair. Neither driver verifies a whole
+proof at this point.
+
+A separate simulator encodes the pinned shape, extended degree, main cap,
+public values and preprocessing cap. It uses the native domain separator,
+zero lookup grinding and the same SHA-512 hash domain. Eight digest-XOR
+calls build a chain. The sampler reads bytes from the end of each digest
+and masks each little-endian candidate to 31 bits. A reversible counter
+ranks accepted words. Each of the 128 candidates visits every output
+slot to select the first 16 canonical BabyBear elements. The resulting
+two E8 elements become the effective one-bus pair `(alpha + beta², beta)`.
+The inverse scan restores the counter and word slots, then eight more
+digest-XOR calls erase the chain. The test rejects exhaustion and requires
+agreement with both native drivers. This bounded experiment leaves the
+native unbounded rejection loop unchanged.
+
+## LogUp field operations
+
+With fixed challenges `(s, beta)`, let `d = s - beta*i` for wire ID i.
+Precompute both reciprocal values using only the public IDs and challenges.
+For a Boolean wire value b, its reciprocal is exactly
+
+    1/(d-b) = u + b*v,    u = 1/d,    v = 1/(d-1) - u.
+
+The experiment stops if either denominator is zero. These coefficients
+are classical controls. No secret bit indexes the coefficient table.
+The packed layout is checked against the AIR and must group the four
+interactions in lengths 2, 1, 1. One field register holds the sum before
+the current row. Copy it by addition into column zero. Add the two input
+fractions to column one, the gate output to column two and the negative
+multiplicity-weighted table contribution to column three. Add the three
+columns to the carry. Traverse rows backwards to undo each addition in
+reverse order, recovering the preceding carry before clearing column zero.
+
+The full comparison checks all 16,777,216 E8 elements and the terminal
+against LogUpGadget.generate_permutation before checking that the entire
+workspace returns to zero. The small test also starts with nonzero register
+contents. Public table setup, native comparisons and validation are host
+operations. The lab checks stage boundaries independently, with the main
+roots preserved across stages. It does not compose a coherent circuit
+from private input to receipt or quantify quantum state restoration.
 
 ## Native proof replay
 

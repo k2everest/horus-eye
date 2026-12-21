@@ -86,7 +86,7 @@ export function compileTransferConstraints512({statement,expectedStatementDigest
   compiled.set(result,{statement:st,depth});return result;
 }
 
-export function assignTransferConstraints512(relation,witness){
+function encodeTransferInputs(relation,witness){
   const data=compiled.get(relation);if(!data)throw new TypeError('trusted compiled transfer required');
   const st=data.statement;
   if(!exact(witness,'inputs,outputs')||!Array.isArray(witness.inputs)||!Array.isArray(witness.outputs)||witness.inputs.length!==st.input_commitments.length||witness.outputs.length!==st.output_commitments.length)throw new TypeError('invalid transfer witness');
@@ -103,7 +103,29 @@ export function assignTransferConstraints512(relation,witness){
     inputs[prefix+'index']=u32(p.leaf_index);p.siblings.forEach((s,level)=>inputs[prefix+`sibling_${level}`]=hex(s));
   });
   witness.outputs.forEach((note,i)=>noteInputs(`output_${i}_`,note));
-  return evaluateBitCircuit(relation.circuit,inputs);
+  return inputs;
+}
+
+export function assignTransferConstraints512(relation,witness){
+  const inputs=encodeTransferInputs(relation,witness);
+  try{return evaluateBitCircuit(relation.circuit,inputs);}
+  finally{for(const bytes of Object.values(inputs))bytes.fill(0);}
+}
+
+// Initialize only the named input bits. Pins and gate outputs are clean
+// ancillas for the reversible execution. Named inputs can be interleaved.
+export function loadTransferInputBits512(relation,witness,register){
+  if(!compiled.has(relation)||!(register instanceof Uint8Array)||
+     register.length!==relation.circuit.wireCount||register.some(bit=>bit!==0))
+    throw new TypeError('clean financial input register required');
+  const inputs=encodeTransferInputs(relation,witness);
+  try{
+    for(const {name,first,length} of bitInputLayout(relation.circuit)){
+      const bytes=inputs[name];
+      if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error('invalid financial input width');
+      for(let i=0;i<8*length;i++)register[first+i]=(bytes[i>>3]>>(7-(i&7)))&1;
+    }
+  }finally{for(const bytes of Object.values(inputs))bytes.fill(0);}
 }
 export function checkTransferConstraints512(relation,assignment){
   if(!compiled.has(relation))return false;

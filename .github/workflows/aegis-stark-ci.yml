@@ -173,6 +173,8 @@ jobs:
                   print(f'::error title=Plonky3 laboratory build::{diagnostic}', flush=True)
                   raise SystemExit(result.returncode)
           PY
+      - name: Compare the full reversible six-hash trace to WiredAir and replay a bounded V1 prefix
+        run: node aegis-flow/experiments/pq128/v4/run-reversible-financial.mjs --native-trace
       - name: Cross-check native serialized multiproof against reversible selector and SHA512 word oracle
         run: |
           AEGIS_SYNTHETIC_MMCS_FIXTURE="$PWD/mmcs-synthetic.json" cargo test --locked --release --manifest-path aegis-flow/experiments/pq128/v4/plonky3/Cargo.toml native_postcard_pruned_multiproof_to_selector_fixture

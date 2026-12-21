@@ -543,13 +543,26 @@ fn maybe_trim_after_preprocessing(start:std::time::Instant,rows:usize){
 fn maybe_trim_after_preprocessing(_start:std::time::Instant,_rows:usize){}
 
 pub(crate) fn prove_wired(program_bytes:&[u8],assignment:&[u8],output:&Path)->Result<(),()>{
+    prove_wired_to(program_bytes, assignment, config, |bytes| {
+        fs::write(output, bytes).map_err(|_| ())
+    })
+}
+
+// Keep the native trace, public preprocessing, proving and serialization
+// identical for the CLI and for the in-memory replay regression.
+fn prove_wired_to(
+    program_bytes: &[u8],
+    assignment: &[u8],
+    make_private_config: impl FnOnce() -> Config,
+    save: impl FnOnce(Vec<u8>) -> Result<(), ()>,
+) -> Result<(), ()> {
     let start=std::time::Instant::now();
     let (program,sha)=public_program(program_bytes)?;
     let air=WiredAir::new(program);
     lab_phase("public-program-validated",start,air.rows());
     let trace=air.trace(assignment)?;
     lab_phase("private-trace-built",start,air.rows());
-    let config=config(); // fresh unpredictable secrets for private witness
+    let config=make_private_config();
     let instances=[StarkInstance::<Config,_>{air:&air,trace:&trace,public_values:air.public_values()}];
     let preprocessor_config=preprocessing_config(&air);
     let prover_data=ProverData::from_instances(&preprocessor_config,&instances)
@@ -582,7 +595,7 @@ pub(crate) fn prove_wired(program_bytes:&[u8],assignment:&[u8],output:&Path)->Re
     if encoded.is_empty()||encoded.len()>MAX_WIRED_PROOF{return Err(());}
     let bundle=WiredBundle{scheme:WIRED_SCHEME.to_owned(),program_sha512:sha,
         proof:B64.encode(encoded)};
-    fs::write(output,serde_json::to_vec(&bundle).map_err(|_|())?).map_err(|_|())?;
+    save(serde_json::to_vec(&bundle).map_err(|_|())?)?;
     lab_phase("public-proof-saved",start,air.rows());
     Ok(())
 }
@@ -824,6 +837,128 @@ mod tests{
             for id in [gate.a,gate.b,gate.z]{bytes.extend(id.to_be_bytes());}
         }
         bytes
+    }
+
+    // Synthetic tests only. Each tape is freshly sampled, stays in memory
+    // and is replayed only on the identical program and assignment. Rebuild
+    // both generators before the MMCS clone forks the FRI stream.
+    fn check_fixed_coin_replay(program: &[u8], assignment: &[u8]) {
+        use rand::{SeedableRng, TryRng, rngs::{StdRng, SysRng}};
+
+        let digest = hex::encode(Sha512::digest(program));
+        let prove_and_verify = |make_config: &dyn Fn() -> Config| {
+            let mut receipt = Vec::new();
+            prove_wired_to(program, assignment, make_config, |bytes| {
+                receipt = bytes;
+                Ok(())
+            }).unwrap();
+            assert!(!receipt.is_empty() && receipt.len() <= MAX_WIRED_BUNDLE);
+            // This verifier rebuilds the public preprocessing from the
+            // program, with no access to either private generator.
+            assert!(verify_wired(program, &receipt, &digest).valid);
+            receipt
+        };
+
+        let mut mmcs_seed = [0u8; 32];
+        let mut hiding_seed = [0u8; 32];
+        SysRng.try_fill_bytes(&mut mmcs_seed).unwrap();
+        SysRng.try_fill_bytes(&mut hiding_seed).unwrap();
+        let replay_config = || {
+            let (pcs, challenger) = crate::assemble_pcs_and_challenger(
+                StdRng::from_seed(mmcs_seed), StdRng::from_seed(hiding_seed),
+            );
+            Config::new(pcs, challenger)
+        };
+
+        // A bounded classical XOR interface: u64 LE length, serialized
+        // bundle, implicit zero padding. Re-running the prover is not a
+        // reversible implementation of its internal arithmetic or memory.
+        let mut answer = vec![0xa5; 8 + MAX_WIRED_BUNDLE];
+        let xor_receipt = |target: &mut [u8], receipt: &[u8]| {
+            let length = (receipt.len() as u64).to_le_bytes();
+            for (dst, byte) in target.iter_mut().zip(length.iter().chain(receipt)) {
+                *dst ^= *byte;
+            }
+        };
+        let forward = prove_and_verify(&replay_config);
+        xor_receipt(&mut answer, &forward);
+        assert!(answer[..8].iter().zip((forward.len() as u64).to_le_bytes())
+            .all(|(&a, b)| a == (0xa5 ^ b)));
+        assert!(answer[8..].iter().zip(&forward).all(|(&a, &b)| a == (0xa5 ^ b)));
+        let replay = prove_and_verify(&replay_config);
+        assert!(forward == replay);
+        xor_receipt(&mut answer, &replay);
+        assert!(answer.iter().all(|&b| b == 0xa5));
+        mmcs_seed.fill(0);
+        hiding_seed.fill(0);
+        // The ordinary path still receives fresh private entropy.
+        let fresh = prove_and_verify(&config);
+        assert!(forward != fresh);
+    }
+
+    #[test]
+    fn native_wired_fixed_coin_replay() {
+        let air = circuit();
+        check_fixed_coin_replay(&circuit_bytes(&air), &[0, 1, 1, 1, 1, 1]);
+        println!("AEGIS_WIRED_REPLAY_OK rows={}", air.rows());
+    }
+
+    const SIX_HASH_ROWS: usize = 4_194_304;
+    fn read_fixture(name: &str, expected_size: usize) -> Vec<u8> {
+        let path = std::env::var_os(name).expect("missing synthetic fixture path");
+        let path = Path::new(&path);
+        assert!(path.is_absolute());
+        let metadata = fs::metadata(path).unwrap();
+        assert!(metadata.is_file() && metadata.len() == expected_size as u64);
+        let bytes = fs::read(path).unwrap();
+        assert!(bytes.len() == expected_size);
+        bytes
+    }
+
+    // The wrapper independently compiles the synthetic financial statement.
+    // Matching its geometry alone does not establish financial provenance.
+    fn six_hash_fixture() -> (Vec<u8>, Vec<u8>, WiredAir) {
+        const GATES: usize = 3_062_634;
+        const WIRES: usize = 3_062_706;
+        let bytes = read_fixture("AEGIS_REVERSIBLE_PROGRAM",
+            FINANCIAL_PROGRAM_MAGIC.len() + 8 + 64 + 13 * GATES);
+        assert!(bytes.starts_with(FINANCIAL_PROGRAM_MAGIC));
+        let program = PublicProgram::from_bytes(&bytes).unwrap();
+        assert!(program.gates.len() == GATES && program.wire_count == WIRES);
+        let air = WiredAir::new(program);
+        assert!(air.rows() == SIX_HASH_ROWS);
+        let bits = read_fixture("AEGIS_REVERSIBLE_ASSIGNMENT", WIRES);
+        assert!(rrbr_original_relation(&air, &bits));
+        (bytes, bits, air)
+    }
+
+    #[test]
+    #[ignore = "requires the synthetic V2 fixture and a capacity-screened high-memory host"]
+    fn native_financial_fixed_coin_replay() {
+        let (program, assignment, _) = six_hash_fixture();
+        check_fixed_coin_replay(&program, &assignment);
+        println!("AEGIS_WIRED_REPLAY_OK rows={SIX_HASH_ROWS}");
+    }
+
+    #[test]
+    #[ignore = "requires the synthetic V2 fixture and a separately generated trace"]
+    fn native_financial_trace_matches_reversible() {
+        let (_, assignment, air) = six_hash_fixture();
+        let expected = read_fixture("AEGIS_REVERSIBLE_TRACE", 2 * SIX_HASH_ROWS);
+        let trace = air.trace(&assignment).unwrap();
+        assert!(trace.width == 2 && trace.values.len() == expected.len());
+        assert!(trace.values.iter().zip(expected)
+            .all(|(&value, bit)| bit <= 1 && value == F::from_u32(u32::from(bit))));
+        println!("AEGIS_FINANCIAL_TRACE_MATCH_OK rows={SIX_HASH_ROWS}");
+
+        // Carry the same assignment into the real STARK backend in normal CI.
+        // Deliberately use generic V1 for this prefix, never a V2 receipt.
+        let gates = air.program.gates[..2048].to_vec();
+        let wires = 1 + gates.iter().flat_map(|g| [g.a, g.b, g.z]).max().unwrap() as usize;
+        let prefix = WiredAir::new(PublicProgram::from_gates(gates, wires).unwrap());
+        assert_eq!(prefix.rows(), 4096);
+        check_fixed_coin_replay(&circuit_bytes(&prefix), &assignment[..wires]);
+        println!("AEGIS_FINANCIAL_PREFIX_REPLAY_OK gates=2048 rows=4096");
     }
     #[test]
     fn derived_gate_output_matches_old_boolean_equations_for_every_input(){

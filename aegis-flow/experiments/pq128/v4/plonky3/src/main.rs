@@ -13,6 +13,8 @@ mod rrbr_ali_polynomial;
 mod rrbr_deep_batch;
 #[cfg(test)]
 mod native_mmcs_hash_dag;
+#[cfg(test)]
+mod reversible_main;
 // Research-only field reference; never linked into production prover/verifier.
 #[cfg(test)]
 mod fp16_reference;
@@ -139,14 +141,19 @@ fn pcs_and_challenger(public_program:Option<&[u8;64]>)->(Pcs,Chall){
     // All main-trace proof paths call config() and receive fresh OS entropy.
     // The alternative below is exclusively for public, verifier-rebuilt
     // preprocessed MMCS commitments.
+    assemble_pcs_and_challenger(
+        pcs_rng(public_program,b"PUBLIC_PREP_MMCS"),
+        pcs_rng(public_program,b"PUBLIC_PREP_PCS"),
+    )
+}
+fn assemble_pcs_and_challenger(mmcs_rng:StdRng,hiding_rng:StdRng)->(Pcs,Chall){
     assert!(ROWS >= 2*(QUERIES+EXT_DIM*MAX_OPENING_POINTS));
     assert!(RANDOM_CODEWORDS >= EXT_DIM);
     assert!(SALT_ELEMS >= 16);
     let leaf=Sha512Words(b"AEGIS_V4_P3_LEAF_SHA512_V2\0");
     let node=Sha512Words(b"AEGIS_V4_P3_NODE_SHA512_V2\0");
     let chal_hash=Sha512Hash(b"AEGIS_V4_P3_TRANSCRIPT_SHA512_V2\0");
-    let val_mmcs=Mmcs::new(FH::new(leaf),Compress::new(node),3,
-        pcs_rng(public_program,b"PUBLIC_PREP_MMCS"));
+    let val_mmcs=Mmcs::new(FH::new(leaf),Compress::new(node),3,mmcs_rng);
     let fri=FriParameters{
         log_blowup:LOG_BLOWUP,
         log_final_poly_len:0,
@@ -157,8 +164,7 @@ fn pcs_and_challenger(public_program:Option<&[u8;64]>)->(Pcs,Chall){
         query_proof_of_work_bits:0,
         mmcs:EMmcs::new(val_mmcs.clone()),
     };
-    let pcs=Pcs::new(Radix2Bowers::default(),val_mmcs,fri,
-        RANDOM_CODEWORDS,pcs_rng(public_program,b"PUBLIC_PREP_PCS"));
+    let pcs=Pcs::new(Radix2Bowers::default(),val_mmcs,fri,RANDOM_CODEWORDS,hiding_rng);
     let challenger=Chall::new(HashChallenger::new(
         b"AEGIS_V4_P3_HIDING_EXT8_LAB_V1".to_vec(),chal_hash));
     (pcs,challenger)

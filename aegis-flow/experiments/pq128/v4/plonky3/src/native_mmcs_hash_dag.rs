@@ -481,7 +481,7 @@ fn native_check_committed_snapshot(
     indices: &[usize],
     native_rows: &[Vec<Vec<F>>],
     native_proof: &ExtractProof,
-) -> Result<usize, ()> {
+) -> Result<(usize, Vec<IoPair>), ()> {
     let (accepted, native_aux, lift_calls) = native_clean_lift_reference(
         req, indices, native_rows, native_proof,
         |tag, words| Sha512Words(tag).hash_iter(words.iter().copied()),
@@ -498,12 +498,12 @@ fn native_check_committed_snapshot(
     {
         return Err(());
     }
-    Ok(lift_calls)
+    Ok((lift_calls, native_io))
 }
 
 #[test]
 fn native_multi_extract_check_open_across_base_and_extension_caps(){
-    use p3_field::BasedVectorSpace;
+    use p3_field::{BasedVectorSpace,PrimeField32};
     use p3_commit::ExtensionMmcs;
     use crate::E;
     let events=Arc::new(Mutex::new(Vec::new()));
@@ -594,7 +594,7 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
             assert!(base.verify_multi_batch(cap,&dims,&indices,&nr,&np).is_ok());
             clean_lift_calls += native_check_committed_snapshot(
                 &snapshots[i], &db, &req[i], &indices, &nr, &np,
-            ).unwrap();
+            ).unwrap().0;
             let io=native_database_check(&db,&req[i],&indices,&rows,&pf).unwrap();
             let (ar,ap,aux)=native_extracted_open_augmented(&extracted[i],&req[i],&indices).unwrap();
             assert_eq!(ar,rows);assert_eq!(ap.0,pf.0);assert_eq!(ap.1.sibling_hashes,pf.1.sibling_hashes);
@@ -627,6 +627,12 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
             }
         }
     }
+    let flatten_extension = |rows: &[Vec<Vec<E>>]| -> Vec<Vec<Vec<F>>> {
+        rows.iter().map(|batch| batch.iter()
+            .map(|row| row.iter().flat_map(|value| {
+                <E as BasedVectorSpace<F>>::as_basis_coefficients_slice(value).iter().copied()
+            }).collect()).collect()).collect()
+    };
     for indices in [vec![0],vec![3,0,3,2],(0..4).collect()]{
         let (rows,pf)=native_extracted_open(&extracted[5],&indices).unwrap();
         let io=native_database_check(&db,&req[5],&indices,&rows,&pf).unwrap();
@@ -637,15 +643,73 @@ fn native_multi_extract_check_open_across_base_and_extension_caps(){
         let (nr,np)=ext.open_multi_batch(&indices,&edata);
         assert_eq!(erows,nr);assert_eq!(pf.0,np.0);assert_eq!(pf.1.sibling_hashes,np.1.sibling_hashes);
         assert!(ext.verify_multi_batch(&ecap,&edims,&indices,&nr,&np).is_ok());
-        let flat_native_rows: Vec<Vec<Vec<F>>> = nr.iter().map(|batch| batch.iter()
-            .map(|row| row.iter().flat_map(|value| {
-                <E as BasedVectorSpace<F>>::as_basis_coefficients_slice(value).iter().copied()
-            }).collect()).collect()).collect();
+        let flat_native_rows = flatten_extension(&nr);
         clean_lift_calls += native_check_committed_snapshot(
             &snapshots[5], &db, &req[5], &indices, &flat_native_rows, &np,
-        ).unwrap();
+        ).unwrap().0;
     }
     assert_eq!(clean_lift_calls, 436);
+
+    // Classical adaptive history. Keep the original six snapshots, even
+    // as the observer records more queries between accepted openings.
+    let observer = Observer { domain: LEAF, events: events.clone() };
+    let (mut previous, mut current) = (0usize, 3usize);
+    let mut history = Vec::new();
+    for round in 0..6 {
+        // Fresh unrelated inputs, in addition to repeated verifier lookups.
+        observer.hash_iter([u64::MAX, round as u64]);
+        let indices = [current, current ^ 1, previous, current];
+        let mut feedback = 0usize;
+        for (i, (cap, data)) in committed.iter().enumerate() {
+            let (rows, proof) = base.open_multi_batch(&indices, data);
+            assert!(base.verify_multi_batch(cap, &dims, &indices, &rows, &proof).is_ok());
+            let log = events.lock().unwrap();
+            let (_, io) = native_check_committed_snapshot(
+                &snapshots[i], &log, &req[i], &indices, &rows, &proof,
+            ).unwrap();
+            history.extend(io);
+            // Same matrix values, independently salted commitment.
+            assert!(native_check_committed_snapshot(
+                &snapshots[(i + 1) % committed.len()], &log, &req[i], &indices, &rows, &proof,
+            ).is_err());
+            feedback ^= proof.0[0][0][0].as_canonical_u32() as usize;
+        }
+        // The fold projects adjacent global positions to one extension row.
+        let projected = indices.map(|q| q >> 1);
+        let (rows, proof) = ext.open_multi_batch(&projected, &edata);
+        assert!(ext.verify_multi_batch(&ecap, &edims, &projected, &rows, &proof).is_ok());
+        let log = events.lock().unwrap();
+        let flat = flatten_extension(&rows);
+        let (_, io) = native_check_committed_snapshot(
+            &snapshots[5], &log, &req[5], &projected, &flat, &proof,
+        ).unwrap();
+        history.extend(io);
+        // Removing a required leaf invalidates the terminal table even
+        // though the original snapshot and upstream opening still agree.
+        let leaf = snapshots[5].rows[&projected[0]].records.last().unwrap();
+        let incomplete: Vec<_> = log.iter().filter(|e| *e != leaf).cloned().collect();
+        assert!(native_check_committed_snapshot(
+            &snapshots[5], &incomplete, &req[5], &projected, &flat, &proof,
+        ).is_err());
+        assert_eq!(native_multi_extract(&log, &req).unwrap(), snapshots);
+        feedback ^= proof.0[0][0][0].as_canonical_u32() as usize;
+        previous = current;
+        current = (previous + 1 + feedback % 7) % 8;
+    }
+
+    // Check the union against one final database. Removing an address
+    // from the first batch must still be detected after the last one.
+    {
+        let log = events.lock().unwrap();
+        assert!(native_concrete_check_io(&history));
+        native_database_check_io(&log, &history).unwrap();
+        let (tag, words, _) = &history[0];
+        let missing: Vec<_> = log.iter().filter(|e|
+            e.domain != tag.as_slice() || &e.words != words
+        ).cloned().collect();
+        assert!(native_database_check_io(&missing, &history).is_err());
+    }
+
     // Missing preimage: extraction returns only the supported domain.
     let empty=native_multi_extract(&[],&req).unwrap();
     assert!(empty.iter().all(|t|t.rows.is_empty()));

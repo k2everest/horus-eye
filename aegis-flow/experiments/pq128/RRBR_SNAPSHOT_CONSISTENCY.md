@@ -218,3 +218,10 @@ bare mismatch screen, not the full theorem. This is an upper
 bound, not an attack or a lower bound on optimal constants.
 No production parameter, SHA512, release gate, privacy
 or full PQ128 claim changed.
+
+## Adaptive use of recorded openings
+
+[Adaptive history](RRBR_ADAPTIVE_HISTORY.md) extends the recorded experiment
+to interleaved typed lifts and database reads. It gives a joint probability
+bound for retained openings and a separate final-event comparison for
+coherent reads followed by erasure. Both keep the original issuance records.

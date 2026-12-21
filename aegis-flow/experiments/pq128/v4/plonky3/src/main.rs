@@ -13,6 +13,8 @@ mod rrbr_ali_polynomial;
 mod rrbr_deep_batch;
 #[cfg(test)]
 mod native_mmcs_hash_dag;
+#[cfg(test)]
+mod reversible_main;
 // Research-only field reference; never linked into production prover/verifier.
 #[cfg(test)]
 mod fp16_reference;

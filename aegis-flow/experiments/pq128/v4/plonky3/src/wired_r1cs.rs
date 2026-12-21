@@ -941,6 +941,15 @@ mod tests{
     }
 
     #[test]
+    #[ignore = "requires the six-hash fixture and memory for the main LDE"]
+    fn native_financial_reversible_main_commitment() {
+        let (_, assignment, air) = six_hash_fixture();
+        let trace = air.trace(&assignment).unwrap();
+        drop(air);
+        crate::reversible_main::round_trip(&trace, false);
+    }
+
+    #[test]
     #[ignore = "requires the synthetic V2 fixture and a separately generated trace"]
     fn native_financial_trace_matches_reversible() {
         let (_, assignment, air) = six_hash_fixture();

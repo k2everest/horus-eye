@@ -9,15 +9,18 @@ import {publicSixSha512Capacity} from './financial-capacity-preflight.mjs';
 import {assessSixSha512Memory,readLinuxAvailableMemoryKiB} from './financial-memory-gate.mjs';
 
 const mode=process.argv[2]??'--circuit';
-if(process.argv.length>3||!['--circuit','--native-trace','--full-replay'].includes(mode))
-  throw Error('USE_--circuit_--native-trace_OR_--full-replay');
+if(process.argv.length>3||!['--circuit','--native-trace','--main-commit','--full-replay'].includes(mode))
+  throw Error('USE_--circuit_--native-trace_--main-commit_OR_--full-replay');
 
 function screen(){
   if(process.platform!=='linux')throw Error('LINUX_REQUIRED_FOR_CAPACITY_SCREEN');
   const memory=assessSixSha512Memory({geometry:publicSixSha512Capacity(),...readLinuxAvailableMemoryKiB()});
-  if(memory.sufficient_host_memory_screen)return true;
+  // Main-only mode stores the 2.5 GiB extended matrix, one 1 GiB
+  // subtree and transient FFT buffers. This is a separate experiment.
+  const minimum=mode==='--main-commit'?6*1048576:memory.screening_threshold_kib;
+  if(memory.available_memory_kib>=minimum)return true;
   console.log(JSON.stringify({mode,available_kib:memory.available_memory_kib,
-    required_kib:memory.screening_threshold_kib,status:'not_run_capacity',nativeProofGenerated:false}));
+    required_kib:minimum,status:'not_run_capacity',nativeProofGenerated:false}));
   process.exitCode=78;
   return false;
 }
@@ -47,9 +50,16 @@ if(mode==='--circuit'){
       'AEGIS_FINANCIAL_TRACE_MATCH_OK rows=4194304',
       'AEGIS_FINANCIAL_PREFIX_REPLAY_OK gates=2048 rows=4096',
     ],900_000);
-    if(mode==='--full-replay'&&screen()){
+    if((mode==='--main-commit'||mode==='--full-replay')&&screen()){
+      nativeTest(dir,'native_financial_reversible_main_commitment',
+        ['AEGIS_MAIN_COMMIT_ROUND_TRIP_OK rows=67108864 width=10 hash_xor_calls=268435440 native_subtrees=8 whole_pcs_compared=false'],
+        1_800_000);
+    }
+    if(mode==='--full-replay'&&!process.exitCode&&screen()){
       nativeTest(dir,'native_financial_fixed_coin_replay',
         ['AEGIS_WIRED_REPLAY_OK rows=4194304'],7_200_000);
+      console.log(JSON.stringify({mode,fullSyntheticReceiptReplayVerified:true,
+        plonky3InternalsReversible:false,pq128Demonstrated:false}));
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
 }
